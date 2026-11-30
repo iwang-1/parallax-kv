@@ -70,7 +70,9 @@ func NewPeerTransport(self uint64, peers map[uint64]string) (*PeerTransport, err
 		recvCh:  make(chan raft.Message, recvQueue),
 		senders: make(map[uint64]*peerSender),
 	}
-	t.srv = grpc.NewServer()
+	// Stop must wait for in-flight Step handlers: Close closes recvCh right after, and a handler still
+	// running would send on the closed channel. Step never blocks, so the wait is short.
+	t.srv = grpc.NewServer(grpc.WaitForHandlers(true))
 	raftpb.RegisterRaftTransportServer(t.srv, t)
 	go func() { _ = t.srv.Serve(lis) }()
 	return t, nil

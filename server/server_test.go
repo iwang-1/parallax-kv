@@ -193,7 +193,9 @@ func TestConcurrentWritesShareFsyncs(t *testing.T) {
 	h := startHarness(t)
 	ctx := context.Background()
 	// A Client is not safe for concurrent use (it owns one session sequence), so each writer gets its own.
-	const writers, perWriter = 32, 8
+	// Every write is issued at once from its own writer: staggered writers (a few sequential puts each)
+	// rarely overlap on a 2-CPU runner, which made the batching measured here depend on scheduling.
+	const writers, perWriter = 256, 1
 	clients := make([]*client.Client, writers)
 	for w := range clients {
 		c, err := client.Dial(h.addrs)
@@ -217,8 +219,10 @@ func TestConcurrentWritesShareFsyncs(t *testing.T) {
 
 	before := totalSyncs()
 	errs := make(chan error, writers)
+	start := make(chan struct{})
 	for w := 0; w < writers; w++ {
 		go func(w int) {
+			<-start
 			for i := 0; i < perWriter; i++ {
 				if _, err := putWithRetry(ctx, clients[w], fmt.Sprintf("k%d-%d", w, i), "v"); err != nil {
 					errs <- err
@@ -228,6 +232,7 @@ func TestConcurrentWritesShareFsyncs(t *testing.T) {
 			errs <- nil
 		}(w)
 	}
+	close(start)
 	for w := 0; w < writers; w++ {
 		if err := <-errs; err != nil {
 			t.Fatalf("put: %v", err)
