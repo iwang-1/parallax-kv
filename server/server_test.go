@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"fmt"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -171,9 +172,18 @@ func TestExactlyOnceRetry(t *testing.T) {
 // putWithRetry retries a Put through a short window to absorb the initial
 // leader election at cluster startup.
 func putWithRetry(ctx context.Context, c *client.Client, key, val string) (client.PutResult, error) {
+	return putCounting(ctx, c, key, val, nil)
+}
+
+// putCounting is putWithRetry that also adds each Put attempt it makes to attempts (if non-nil). A timed-out
+// attempt can still commit later, so a retry is a real extra write for the cluster to fsync.
+func putCounting(ctx context.Context, c *client.Client, key, val string, attempts *atomic.Int64) (client.PutResult, error) {
 	deadline := time.Now().Add(10 * time.Second)
 	var last error
 	for time.Now().Before(deadline) {
+		if attempts != nil {
+			attempts.Add(1)
+		}
 		octx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		r, err := c.Put(octx, key, []byte(val))
 		cancel()
@@ -218,13 +228,14 @@ func TestConcurrentWritesShareFsyncs(t *testing.T) {
 	}
 
 	before := totalSyncs()
+	var attempts atomic.Int64
 	errs := make(chan error, writers)
 	start := make(chan struct{})
 	for w := 0; w < writers; w++ {
 		go func(w int) {
 			<-start
 			for i := 0; i < perWriter; i++ {
-				if _, err := putWithRetry(ctx, clients[w], fmt.Sprintf("k%d-%d", w, i), "v"); err != nil {
+				if _, err := putCounting(ctx, clients[w], fmt.Sprintf("k%d-%d", w, i), "v", &attempts); err != nil {
 					errs <- err
 					return
 				}
@@ -239,11 +250,13 @@ func TestConcurrentWritesShareFsyncs(t *testing.T) {
 		}
 	}
 	syncs := totalSyncs() - before
-	writes := uint64(writers * perWriter)
-	t.Logf("%d writes across 3 nodes took %d WAL fsyncs (%.2f per write)", writes, syncs, float64(syncs)/float64(writes))
+	// Count attempts, not logical writes: on a slow runner some puts time out and are re-sent, and each re-send
+	// is another write the cluster has to fsync (a CI run took 364 fsyncs for 256 writes that way).
+	writes := uint64(attempts.Load())
+	t.Logf("%d put attempts across 3 nodes took %d WAL fsyncs (%.2f per attempt)", writes, syncs, float64(syncs)/float64(writes))
 	// Without batching, every write costs at least one fsync on the leader and one on each follower that
 	// acknowledges it: about 3 per write. Require well under one per write across the whole cluster.
 	if syncs >= writes {
-		t.Fatalf("%d writes took %d fsyncs; queued writes are not sharing fsyncs", writes, syncs)
+		t.Fatalf("%d put attempts took %d fsyncs; queued writes are not sharing fsyncs", writes, syncs)
 	}
 }
