@@ -92,6 +92,18 @@ func (c *Client) advanceLeader(addr string) {
 	c.leader = (c.leader + 1) % len(c.stubs)
 }
 
+// redirect follows a not-leader reply and reports false if ctx ended while waiting. A reply that names a
+// leader is retried at once. A reply with no leader hint means the cluster is mid-election, so it backs off
+// the way an RPC error does; retrying immediately would burn every attempt in microseconds and fail a call
+// that a normal re-election (a few hundred milliseconds) would have let through.
+func (c *Client) redirect(ctx context.Context, hdr *kvpb.ResponseHeader, try int) bool {
+	c.advanceLeader(hdr.GetLeaderAddr())
+	if hdr.GetLeaderAddr() == "" {
+		return sleepBackoff(ctx, try)
+	}
+	return true
+}
+
 // PutResult is the outcome of a Put.
 type PutResult struct{ Version uint64 }
 
@@ -110,7 +122,9 @@ func (c *Client) Put(ctx context.Context, key string, value []byte) (PutResult, 
 			continue
 		}
 		if resp.GetHeader().GetNotLeader() {
-			c.advanceLeader(resp.GetHeader().GetLeaderAddr())
+			if !c.redirect(ctx, resp.GetHeader(), try) {
+				return PutResult{}, ctx.Err()
+			}
 			continue
 		}
 		return PutResult{Version: resp.GetVersion()}, nil
@@ -145,7 +159,9 @@ func (c *Client) Get(ctx context.Context, key string) (GetResult, error) {
 			continue
 		}
 		if resp.GetHeader().GetNotLeader() {
-			c.advanceLeader(resp.GetHeader().GetLeaderAddr())
+			if !c.redirect(ctx, resp.GetHeader(), try) {
+				return GetResult{}, ctx.Err()
+			}
 			continue
 		}
 		return GetResult{Found: resp.GetFound(), Value: resp.GetValue(), Version: resp.GetVersion()}, nil
@@ -171,7 +187,9 @@ func (c *Client) Delete(ctx context.Context, key string) (bool, error) {
 			continue
 		}
 		if resp.GetHeader().GetNotLeader() {
-			c.advanceLeader(resp.GetHeader().GetLeaderAddr())
+			if !c.redirect(ctx, resp.GetHeader(), try) {
+				return false, ctx.Err()
+			}
 			continue
 		}
 		return resp.GetFound(), nil
@@ -211,7 +229,9 @@ func (c *Client) Cas(ctx context.Context, key string, expect, value []byte, expe
 			continue
 		}
 		if resp.GetHeader().GetNotLeader() {
-			c.advanceLeader(resp.GetHeader().GetLeaderAddr())
+			if !c.redirect(ctx, resp.GetHeader(), try) {
+				return CasResult{}, ctx.Err()
+			}
 			continue
 		}
 		return CasResult{Swapped: resp.GetSwapped(), Current: resp.GetCurrent(), Version: resp.GetVersion()}, nil
