@@ -19,7 +19,6 @@ func (pr *progress) maybeUpdate(n uint64) bool {
 
 func (pr *progress) maybeDecrTo(rejected, hint uint64) bool {
 	if pr.Next-1 != rejected {
-		// Stale out-of-order rejection; ignore.
 		return false
 	}
 	pr.Next = hint + 1

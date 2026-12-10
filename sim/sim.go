@@ -154,7 +154,6 @@ func newWith(cfg Config, nf nodeFactory, sf storageFactory) (*Simulator, error) 
 		s.nodes[id] = ns
 	}
 
-	// Schedule the first tick for every node and spin up the workload.
 	for _, id := range s.peers {
 		s.scheduleTick(id, cfg.TickEvery)
 	}

@@ -31,7 +31,7 @@ func withSmallSegments(t *testing.T, size int64) {
 }
 
 func TestSegmentRotationAndReplay(t *testing.T) {
-	withSmallSegments(t, 32) // rotate almost every Sync
+	withSmallSegments(t, 32)
 	dir := t.TempDir()
 	s := mustOpen(t, dir)
 	for i := uint64(1); i <= 6; i++ {

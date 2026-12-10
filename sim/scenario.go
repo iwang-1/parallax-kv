@@ -60,7 +60,7 @@ var scenarios = map[string]Scenario{
 		config: func(c *Config) {
 			c.Net.DropRate = 0.02
 			c.Net.DupRate = 0.30
-			// Widen the delay band so reordering is pervasive.
+
 			c.Net.DelayMin = 1 * Millisecond
 			c.Net.DelayMax = 30 * Millisecond
 		},
@@ -79,8 +79,6 @@ var scenarios = map[string]Scenario{
 	"snapshot-under-partition": {
 		Name: "snapshot-under-partition",
 		config: func(c *Config) {
-			// Aggressive compaction so the majority discards a log prefix
-			// while a minority is isolated, forcing an InstallSnapshot on heal.
 			c.SnapshotEntries = 16
 		},
 		arm: armSnapshotUnderPartition,
@@ -192,7 +190,6 @@ func armPartitionLeader(s *Simulator) {
 	cycle = func() {
 		lead := s.liveLeader()
 		if lead == 0 {
-			// No leader right now; try again shortly without partitioning.
 			s.scheduleFault(s.drawDur(100*Millisecond, 300*Millisecond), cycle)
 			return
 		}
@@ -221,8 +218,7 @@ func armPartitionRandomHalf(s *Simulator) {
 			s.scheduleFault(s.drawDur(100*Millisecond, 300*Millisecond), cycle)
 			return
 		}
-		// Isolate a random subset of size in [1, quorum-1] so the complement
-		// keeps a majority.
+
 		maxIso := s.quorum() - 1
 		if maxIso < 1 {
 			maxIso = 1
@@ -307,7 +303,7 @@ func armMixedChaos(s *Simulator) {
 		s.Crash(target)
 		s.scheduleFault(s.drawDur(300*Millisecond, 700*Millisecond), func() {
 			s.Restart(target)
-			// Hand back to a partition cycle after a gap.
+
 			s.scheduleFault(s.drawDur(300*Millisecond, 600*Millisecond), partitionCycle)
 		})
 	}
@@ -320,7 +316,6 @@ func armSnapshotUnderPartition(s *Simulator) {
 	cycle = func() {
 		victim := s.aLiveFollower()
 		if victim == 0 {
-			// No follower distinct from a leader yet; retry shortly.
 			s.scheduleFault(s.drawDur(100*Millisecond, 300*Millisecond), cycle)
 			return
 		}
@@ -331,13 +326,11 @@ func armSnapshotUnderPartition(s *Simulator) {
 			}
 		}
 		s.Partition([]uint64{victim}, rest)
-		// Hold long enough for the majority to commit and compact well past the
-		// isolated node's frontier (many multiples of SnapshotEntries).
+
 		hold := s.drawDur(1500*Millisecond, 2500*Millisecond)
 		s.scheduleFault(hold, func() {
 			s.Heal()
-			// After heal, give the InstallSnapshot catch-up time to complete
-			// before isolating the next follower.
+
 			s.scheduleFault(s.drawDur(500*Millisecond, 1000*Millisecond), cycle)
 		})
 	}

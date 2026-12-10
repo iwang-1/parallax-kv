@@ -141,7 +141,7 @@ func TestVoteRejectStaleLog(t *testing.T) {
 // term does not change the recipient's term (the whole point of PreVote).
 func TestPreVoteDoesNotBumpTerm(t *testing.T) {
 	r := newTestRaft(t, 1, []uint64{1, 2, 3}, true)
-	r.becomeFollower(5, 2) // follower with a live leader at term 5
+	r.becomeFollower(5, 2)
 
 	r.Step(Message{Type: MsgPreVote, From: 3, To: 1, Term: 6, LogIndex: 0, LogTerm: 0})
 	if r.Term != 5 {

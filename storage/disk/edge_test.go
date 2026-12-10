@@ -136,7 +136,7 @@ func TestDecodeTornBodies(t *testing.T) {
 		t.Fatalf("short hardstate body err = %v, want errTornFrame", err)
 	}
 	bad := encodeEntry(mkEntry(1, 1, "abc"))[1:]
-	bad = bad[:len(bad)-1] // drop a data byte without fixing dataLen
+	bad = bad[:len(bad)-1]
 	if _, err := decodeEntry(bad); err != errTornFrame {
 		t.Fatalf("dataLen mismatch err = %v, want errTornFrame", err)
 	}

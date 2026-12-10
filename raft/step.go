@@ -2,7 +2,6 @@ package raft
 
 // Step is the single entry point for all inputs.
 func (r *raft) Step(m Message) error {
-	// Handle local messages (no term) directly.
 	switch m.Type {
 	case MsgPropose:
 		return r.stepPropose(m)
@@ -10,7 +9,6 @@ func (r *raft) Step(m Message) error {
 		return r.stepReadIndex(m)
 	}
 
-	// Leader-stickiness disruption check (§4.2.3).
 	if (m.Type == MsgVote || m.Type == MsgPreVote) &&
 		r.lead != None && r.Vote != m.From &&
 		r.electionElapsed < r.cfg.ElectionTicks {
@@ -28,10 +26,8 @@ func (r *raft) Step(m Message) error {
 		return nil
 	}
 
-	// Term rules for messages carrying a term.
 	switch {
 	case m.Term == 0:
-		// Local/response messages without a term; fall through.
 	case m.Term > r.Term:
 		if m.Type == MsgPreVote {
 			// Do NOT bump our term for a PreVote probe; a PreVote never changes term.
@@ -42,26 +38,22 @@ func (r *raft) Step(m Message) error {
 			// it - the candidate transition raises the term itself.
 			break
 		}
-		// A higher term from a leader/candidate: step down.
+
 		lead := m.From
 		if m.Type == MsgVote {
 			lead = None
 		}
 		r.becomeFollower(m.Term, lead)
 	case m.Term < r.Term:
-		// Stale message.
 		switch m.Type {
 		case MsgAppend, MsgHeartbeat, MsgInstallSnapshot:
 			r.send(Message{To: m.From, Type: msgRespType(m.Type)})
 		case MsgPreVote:
-			// Tell the pre-candidate our real (higher) term so it aborts and
-			// catches up rather than campaigning forever.
 			r.send(Message{To: m.From, Type: MsgPreVoteResp, Term: r.Term, Reject: true})
 		}
 		return nil
 	}
 
-	// Vote handling is common across roles.
 	switch m.Type {
 	case MsgPreVote, MsgVote:
 		r.handleVoteRequest(m)
@@ -102,8 +94,6 @@ func (r *raft) handleVoteRequest(m Message) {
 	var grant bool
 	switch m.Type {
 	case MsgPreVote:
-		// PreVote grant condition: the probe would campaign at a term ahead of ours with an
-		// at-least-as-up-to-date log.
 		grant = upToDate && m.Term > r.Term
 	case MsgVote:
 		canVote := r.Vote == m.From || (r.Vote == None && r.lead == None) || m.Term > r.Term
@@ -116,7 +106,6 @@ func (r *raft) handleVoteRequest(m Message) {
 
 	resp := Message{To: m.From, Type: respType, Reject: !grant}
 	if m.Type == MsgPreVote {
-		// Echo the campaign term so the pre-candidate can match the reply.
 		resp.Term = m.Term
 	}
 	r.send(resp)
@@ -168,14 +157,11 @@ func (r *raft) releasePendingReadIndexMessages() {
 }
 
 func (r *raft) sendReadIndex(m Message) {
-	// A single-node cluster can serve immediately: it is trivially a
-	// quorum, so record the read at the current commit index.
 	if len(r.peers) == 1 {
 		r.readStates = append(r.readStates, ReadState{Index: r.raftLog.committed, RequestCtx: m.Context})
 		return
 	}
-	// Record the request at the current commit index and broadcast a
-	// confirming heartbeat carrying its context.
+
 	r.readOnly.addRequest(r.raftLog.committed, m)
 	r.readOnly.recvAck(r.id, m.Context)
 	r.bcastHeartbeatWithCtx(m.Context)

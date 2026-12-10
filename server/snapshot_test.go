@@ -41,7 +41,7 @@ func (n *node) stop() {
 	}
 	n.cancel()
 	<-n.done
-	time.Sleep(100 * time.Millisecond) // let listeners release their ports
+	time.Sleep(100 * time.Millisecond)
 	n.cancel = nil
 }
 

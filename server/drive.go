@@ -124,14 +124,11 @@ func (s *Server) handleRequest(req *request) {
 }
 
 func (s *Server) drain() error {
-	// A leadership change invalidates in-flight client waiters: a deposed
-	// leader can neither commit its proposals nor safely serve its reads.
 	s.checkLeadership()
 
 	for s.node.HasReady() {
 		rd := s.node.Ready()
 
-		// (1) Persist.
 		if rd.Snapshot != nil {
 			if err := s.stor.ApplySnapshot(*rd.Snapshot); err != nil && err != raft.ErrCompacted {
 				return err
@@ -153,12 +150,10 @@ func (s *Server) drain() error {
 			}
 		}
 
-		// (2) Send.
 		if len(rd.Messages) > 0 {
 			s.tr.Send(rd.Messages)
 		}
 
-		// (3) Apply snapshot, then committed entries, then release reads.
 		if rd.Snapshot != nil {
 			if len(rd.Snapshot.Data) > 0 {
 				if err := s.sm.Restore(rd.Snapshot.Data); err != nil {
@@ -170,7 +165,7 @@ func (s *Server) drain() error {
 				s.appliedIndex.Store(s.applied)
 				s.installedSnapshots.Add(1)
 			}
-			// A snapshot from the leader covers this node's older segments and snapshot files too.
+
 			if _, _, err := s.stor.CompactWAL(); err != nil {
 				return fmt.Errorf("server: compact WAL after installed snapshot: %w", err)
 			}
@@ -182,7 +177,6 @@ func (s *Server) drain() error {
 			s.releaseRead(rs)
 		}
 
-		// (4) Acknowledge.
 		s.node.Advance(raft.PersistAck{})
 	}
 	return s.maybeSnapshot()
@@ -200,10 +194,10 @@ func (s *Server) maybeSnapshot() error {
 	if s.applied <= base || s.applied-base < s.cfg.SnapshotEntries {
 		return nil
 	}
-	// The applied entry is committed and durable, so its term is in storage.
+
 	term, err := s.stor.Term(s.applied)
 	if err != nil {
-		return nil // just covered by an installed snapshot; try again after the next apply
+		return nil
 	}
 	data, err := s.sm.Snapshot()
 	if err != nil {
@@ -249,8 +243,6 @@ func (s *Server) applyEntry(e raft.Entry) {
 	if e.Type == raft.EntryNormal && len(e.Data) > 0 {
 		cmd, err := kv.DecodeCommand(e.Data)
 		if err != nil {
-			// A committed entry always decodes; a failure is a programming error, but panicking here would take down
-			// a node recovering a valid log, so we skip it (the waiter times out and retries).
 			return
 		}
 		res := s.sm.Apply(cmd)

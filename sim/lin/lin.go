@@ -141,22 +141,20 @@ func applyOp(st keyState, cmd kv.Command) keyState {
 	case kv.OpPut:
 		return keyState{present: true, value: string(cmd.Value), version: st.version + 1}
 	case kv.OpDelete:
-		// Delete removes the key entirely; a later create restarts versioning
-		// at 1, so the modeled state resets to the zero (absent) value.
 		return keyState{}
 	case kv.OpCAS:
 		if casMatches(st, cmd) {
 			return keyState{present: true, value: string(cmd.Value), version: st.version + 1}
 		}
 		return st
-	default: // OpGet and anything read-only
+	default:
 		return st
 	}
 }
 
 func casMatches(st keyState, cmd kv.Command) bool {
 	if cmd.Expect == nil {
-		return !st.present // nil Expect = create-if-absent
+		return !st.present
 	}
 	return st.present && st.value == string(cmd.Expect)
 }
@@ -211,8 +209,7 @@ func stepKV(st keyState, cmd kv.Command, out outcome) []interface{} {
 			}
 			return nil
 		}
-		// Mismatch: state is unchanged and the current value (if any) is
-		// echoed back to the client.
+
 		if st.present {
 			if res.Status == kv.StatusCASMismatch && string(res.Value) == st.value && res.Version == st.version {
 				return []interface{}{st}
@@ -247,9 +244,9 @@ func Check(h *History) (porcupine.CheckResult, porcupine.LinearizationInfo) {
 		ops = append(ops, porcupine.Operation{
 			ClientId: int(o.ClientID),
 			Input:    o.Input,
-			Output:   outcome{}, // unobserved: known=false
+			Output:   outcome{},
 			Call:     o.Call,
-			Return:   math.MaxInt64, // possibly-took-effect: placeable anywhere after Call
+			Return:   math.MaxInt64,
 		})
 	}
 	return porcupine.CheckOperationsVerbose(KVModel(), ops, checkTimeout)

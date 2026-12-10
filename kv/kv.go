@@ -40,8 +40,6 @@ func (m *StateMachine) Apply(cmd Command) Result {
 	if sess, ok := m.sessions[cmd.ClientID]; ok {
 		switch {
 		case cmd.Seq == sess.LastSeq:
-			// Retry of the last applied command: replay the recorded
-			// result without touching state.
 			return sess.LastResult.clone()
 		case cmd.Seq < sess.LastSeq:
 			return Result{Status: StatusStaleSeq}
@@ -72,8 +70,6 @@ func (m *StateMachine) execute(cmd Command) Result {
 	case OpCAS:
 		return m.cas(cmd)
 	default:
-		// Commands enter Apply only from committed log entries that DecodeCommand validated; an unknown op here
-		// is a programming error, and panicking is deterministic across replicas.
 		panic(fmt.Sprintf("kv: invalid op %d in committed command", cmd.Op))
 	}
 }
@@ -89,7 +85,6 @@ func (m *StateMachine) get(key string) Result {
 func (m *StateMachine) cas(cmd Command) Result {
 	cur, exists := m.data[cmd.Key]
 	if cmd.Expect == nil {
-		// nil Expect = create-if-absent.
 		if exists {
 			return Result{Status: StatusCASMismatch, Value: bytes.Clone(cur.Value), Version: cur.Version}
 		}
@@ -169,8 +164,7 @@ func (m *StateMachine) Restore(snapshot []byte) error {
 	if err != nil {
 		return err
 	}
-	// Each session occupies >= 26 bytes; reject counts the input cannot hold
-	// before sizing the map (guards against corrupt-count allocations).
+
 	if nSessions > uint64(d.remaining())/26 {
 		return fmt.Errorf("kv: snapshot session count %d exceeds input size", nSessions)
 	}

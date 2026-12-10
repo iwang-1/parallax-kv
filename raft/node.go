@@ -104,7 +104,7 @@ func (n *Node) Advance(ack PersistAck) {
 		last := rd.CommittedEntries[len(rd.CommittedEntries)-1]
 		r.raftLog.appliedTo(last.Index)
 	}
-	// Messages and read states have been consumed.
+
 	r.msgs = nil
 	r.readStates = nil
 	n.pendingReady = nil

@@ -112,7 +112,7 @@ func readFrame(buf []byte, off int) (payload []byte, n int, err error) {
 	}
 	start := off + frameHeaderSize
 	end := start + int(payloadLen)
-	if end > len(buf) || end < start { // second clause guards int overflow
+	if end > len(buf) || end < start {
 		return nil, 0, errTornFrame
 	}
 	p := buf[start:end]

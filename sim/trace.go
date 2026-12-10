@@ -30,7 +30,6 @@ func (r *recorder) record(e TraceEvent) {
 }
 
 func canonicalEvent(e TraceEvent) []byte {
-	// Sized to the common case; grows as needed.
 	buf := make([]byte, 0, 32+len(e.Kind)+len(e.Detail))
 	buf = binary.BigEndian.AppendUint64(buf, uint64(e.At))
 	buf = binary.BigEndian.AppendUint64(buf, e.Seq)
@@ -58,7 +57,6 @@ func (r *recorder) hash() string {
 
 // String renders a trace event in a stable, human-readable one-line form (used in failure dumps).
 func (e TraceEvent) String() string {
-	// at=<t> seq=<n> kind=<k> node=<id> <detail>
 	b := make([]byte, 0, 48+len(e.Kind)+len(e.Detail))
 	b = append(b, "at="...)
 	b = strconv.AppendInt(b, int64(e.At), 10)

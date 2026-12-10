@@ -74,7 +74,7 @@ func TestDecodeCommandErrors(t *testing.T) {
 	t.Run("invalid op", func(t *testing.T) {
 		for _, op := range []byte{byte(OpInvalid), byte(OpCAS) + 1, 0xff} {
 			bad := append([]byte{}, valid...)
-			bad[1+8+8] = op // op sits after version + ClientID + Seq
+			bad[1+8+8] = op
 			if _, err := DecodeCommand(bad); err == nil {
 				t.Errorf("want error for op byte %d", op)
 			}
@@ -82,7 +82,7 @@ func TestDecodeCommandErrors(t *testing.T) {
 	})
 	t.Run("invalid presence flag", func(t *testing.T) {
 		bad := append([]byte{}, valid...)
-		bad[1+8+8+1+4+1] = 2 // Value presence flag after version+ids+op+keyLen+key("k")
+		bad[1+8+8+1+4+1] = 2
 		if _, err := DecodeCommand(bad); err == nil {
 			t.Error("want error for invalid presence flag")
 		}

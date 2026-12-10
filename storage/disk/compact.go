@@ -44,7 +44,7 @@ func (s *Storage) CompactWAL() (segmentsRemoved, snapshotsRemoved int, err error
 			return 0, 0, err
 		}
 		if seq >= s.segSeq || s.segMaxIndex[seq] > snapIndex {
-			break // the active segment, or the first segment still holding entries past the snapshot
+			break
 		}
 		doomed = append(doomed, name)
 	}
@@ -62,7 +62,6 @@ func (s *Storage) CompactWAL() (segmentsRemoved, snapshotsRemoved int, err error
 	}
 
 	if len(doomed) > 0 {
-		// Make the newest hard state durable in the active segment before any older copy can be deleted.
 		s.buf = appendFrame(s.buf, encodeHardState(s.hardState))
 		if err := s.syncBuffered(true); err != nil {
 			return 0, 0, err
@@ -98,7 +97,7 @@ func (s *Storage) listSnapshotFiles() ([]string, error) {
 			names = append(names, n)
 		}
 	}
-	sort.Strings(names) // zero-padded index => lexical == numeric order
+	sort.Strings(names)
 	return names, nil
 }
 

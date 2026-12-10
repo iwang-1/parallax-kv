@@ -17,7 +17,6 @@ func (r *raft) sendAppend(id uint64) {
 	prevIndex := pr.Next - 1
 	prevTerm, err := r.raftLog.term(prevIndex)
 	if err != nil {
-		// The entry preceding Next has been compacted; ship a snapshot.
 		r.sendSnapshot(id)
 		return
 	}
@@ -52,7 +51,6 @@ func (r *raft) entriesToSend(lo uint64) ([]Entry, error) {
 func (r *raft) sendSnapshot(id uint64) {
 	snap, err := r.raftLog.storage.Snapshot()
 	if err != nil || snap.Metadata.Index == 0 {
-		// No snapshot available; nothing to send this round.
 		return
 	}
 	s := snap

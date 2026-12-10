@@ -71,14 +71,11 @@ func (u *unstable) truncateAppend(ents []Entry) {
 	first := ents[0].Index
 	switch {
 	case first == u.offset+uint64(len(u.entries)):
-		// Append directly after the last unstable entry.
 		u.entries = append(u.entries, ents...)
 	case first <= u.offset:
-		// Incoming entries replace the whole unstable region.
 		u.offset = first
 		u.entries = append([]Entry(nil), ents...)
 	default:
-		// Truncate the conflicting suffix, then append.
 		keep := append([]Entry(nil), u.entries[:first-u.offset]...)
 		u.entries = append(keep, ents...)
 	}
@@ -102,8 +99,7 @@ func newLog(storage LogStorage) (*raftLog, error) {
 	}
 	l := &raftLog{storage: storage}
 	l.unstable.offset = last + 1
-	// Everything through the compacted prefix is, by definition, applied and
-	// committed; the raft struct raises committed further from HardState.
+
 	l.committed = first - 1
 	l.applied = first - 1
 	return l, nil
@@ -190,7 +186,6 @@ func (l *raftLog) maybeAppend(index, logTerm, committed uint64, ents []Entry) (u
 	conflict := l.findConflict(ents)
 	switch {
 	case conflict == 0:
-		// All entries already present; nothing to append.
 	case conflict <= l.committed:
 		panic(fmt.Sprintf("raft: conflict at committed index %d", conflict))
 	default:
@@ -245,7 +240,7 @@ func (l *raftLog) slice(lo, hi uint64) ([]Entry, error) {
 	}
 	var ents []Entry
 	uoff := l.unstable.offset
-	// Storage portion: [lo, min(hi, uoff)).
+
 	if lo < uoff {
 		shi := min(hi, uoff)
 		se, err := l.storage.Entries(lo, shi)
@@ -254,7 +249,7 @@ func (l *raftLog) slice(lo, hi uint64) ([]Entry, error) {
 		}
 		ents = append(ents, se...)
 	}
-	// Unstable portion: [max(lo, uoff), hi).
+
 	if hi > uoff {
 		ulo := max(lo, uoff)
 		ents = append(ents, l.unstable.entries[ulo-uoff:hi-uoff]...)

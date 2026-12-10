@@ -33,21 +33,20 @@ func (s *Storage) AppendEntries(entries []raft.Entry) error {
 	first := entries[0].Index
 	last := entries[len(entries)-1].Index
 
-	// Everything is already covered by the snapshot: nothing to do.
 	if last <= off {
 		return nil
 	}
-	// Drop any prefix already covered by the snapshot.
+
 	if first <= off {
 		entries = entries[off+1-first:]
 		first = entries[0].Index
 	}
-	// pos is the slot in s.entries where the first incoming entry belongs.
+
 	pos := first - (off + 1)
 	if pos > uint64(len(s.entries)) {
 		return raft.ErrUnavailable
 	}
-	// Truncate any conflicting suffix and append.
+
 	s.entries = append(s.entries[:pos], entries...)
 	return nil
 }
@@ -114,7 +113,7 @@ func (s *Storage) ApplySnapshot(snap raft.Snapshot) error {
 	if snap.Metadata.Index <= s.offset() {
 		return raft.ErrCompacted
 	}
-	// A matching (index, term) boundary proves the existing suffix belongs to the same log.
+
 	off := s.offset()
 	last := off + uint64(len(s.entries))
 	if snap.Metadata.Index < last &&

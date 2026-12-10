@@ -7,12 +7,12 @@ import "testing"
 func TestFigure8CommitRule(t *testing.T) {
 	r := newTestRaft(t, 1, []uint64{1, 2, 3}, false)
 
-	r.becomeCandidate() // term 1
-	r.becomeLeader()    // appends noop at index 1, term 1
+	r.becomeCandidate()
+	r.becomeLeader()
 	r.Term = 2
 	r.prs = map[uint64]*progress{
 		1: {Match: 1, Next: 2},
-		2: {Match: 1, Next: 2}, // index 1 (term 1) on a majority
+		2: {Match: 1, Next: 2},
 		3: {Match: 0, Next: 2},
 	}
 	r.raftLog.committed = 0
@@ -25,7 +25,7 @@ func TestFigure8CommitRule(t *testing.T) {
 	}
 
 	r.appendEntry(Entry{Type: EntryNormal, Data: []byte("cur")})
-	r.prs[2].maybeUpdate(2) // node 2 stores index 2
+	r.prs[2].maybeUpdate(2)
 	if !r.maybeCommit() {
 		t.Fatalf("current-term entry on majority must commit")
 	}
@@ -39,9 +39,9 @@ func TestFigure8CommitRule(t *testing.T) {
 func TestCommitAdvancesByMedianMatch(t *testing.T) {
 	r := newTestRaft(t, 1, []uint64{1, 2, 3, 4, 5}, false)
 	r.becomeCandidate()
-	r.becomeLeader() // noop at index 1, term 1
+	r.becomeLeader()
 	r.appendEntry(Entry{Type: EntryNormal})
-	r.appendEntry(Entry{Type: EntryNormal}) // indices 2,3 term 1
+	r.appendEntry(Entry{Type: EntryNormal})
 
 	r.prs[2].maybeUpdate(3)
 	r.prs[3].maybeUpdate(3)

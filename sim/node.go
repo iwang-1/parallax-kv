@@ -68,7 +68,6 @@ func (s *trackedStorage) ApplySnapshot(snapshot raft.Snapshot) error {
 	}
 	s.generation++
 	if snapshot.Metadata.Index > s.durableCommit {
-		// A snapshot proves the covered prefix is committed, but only its boundary term is available.
 		for index := s.durableCommit + 1; index <= snapshot.Metadata.Index; index++ {
 			rec := committedRec{index: index}
 			if index == snapshot.Metadata.Index {

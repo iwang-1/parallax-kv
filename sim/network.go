@@ -65,7 +65,6 @@ func (n *network) route(from, to uint64, m raft.Message) delivery {
 		d.dupDelay = n.drawDelay()
 	}
 
-	// Scenario hook runs last and can override the distributions.
 	if n.hook != nil {
 		v := n.hook(from, to, m)
 		if v.Drop {

@@ -367,7 +367,7 @@ func TestSnapshotMismatchTruncationSurvivesCrashRecovery(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		os.Exit(0) // Simulate abrupt process loss without Storage.Close.
+		os.Exit(0)
 	}
 
 	dir := t.TempDir()

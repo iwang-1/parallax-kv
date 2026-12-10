@@ -27,8 +27,7 @@ func (s *Simulator) startNode(ns *nodeState) error {
 	ns.sm = kv.NewStateMachine()
 	ns.applied = 0
 	ns.appliedLog = nil
-	// Recover applied state from any persisted snapshot so a restarted node
-	// resumes from its compacted prefix rather than index 0.
+
 	if snap, err := ns.storage.Snapshot(); err == nil && snap.Metadata.Index > 0 {
 		if len(snap.Data) > 0 {
 			if err := ns.sm.Restore(snap.Data); err != nil {
@@ -85,7 +84,6 @@ func (s *Simulator) drain(ns *nodeState) {
 	for ns.node.HasReady() {
 		rd := ns.node.Ready()
 
-		// (1) Persist.
 		if rd.Snapshot != nil {
 			if err := ns.storage.ApplySnapshot(*rd.Snapshot); err != nil {
 				s.fail(fmt.Errorf("node %d ApplySnapshot: %w", ns.id, err))
@@ -105,12 +103,10 @@ func (s *Simulator) drain(ns *nodeState) {
 			}
 		}
 
-		// (2) Send.
 		for _, m := range rd.Messages {
 			s.sendMessage(ns.id, m)
 		}
 
-		// (3) Apply snapshot, then committed entries, then release reads.
 		if rd.Snapshot != nil {
 			if len(rd.Snapshot.Data) > 0 {
 				if err := ns.sm.Restore(rd.Snapshot.Data); err != nil {
@@ -129,11 +125,8 @@ func (s *Simulator) drain(ns *nodeState) {
 			s.releaseRead(ns, rs)
 		}
 
-		// (4) Acknowledge.
 		ns.node.Advance(raft.PersistAck{})
 
-		// (5) Compact: once enough entries have been applied past the last snapshot, snapshot the state machine
-		// and truncate the covered log prefix.
 		s.maybeCompact(ns)
 	}
 }
@@ -151,8 +144,7 @@ func (s *Simulator) maybeCompact(ns *nodeState) {
 	if ns.applied <= base || ns.applied-base < s.cfg.SnapshotEntries {
 		return
 	}
-	// The applied index is committed and durable, so its term is available
-	// from storage (either as a live entry or the current snapshot boundary).
+
 	term, err := ns.storage.Term(ns.applied)
 	if err != nil {
 		// Applied entry not individually available yet (e.g. just covered by a
@@ -177,7 +169,7 @@ func (s *Simulator) maybeCompact(ns *nodeState) {
 
 func (s *Simulator) applyEntry(ns *nodeState, e raft.Entry) {
 	if e.Index <= ns.applied {
-		return // already applied (e.g. replayed after restart)
+		return
 	}
 	ns.applied = e.Index
 	ns.appliedLog = append(ns.appliedLog, appliedRec{index: e.Index, term: e.Term, digest: fnv64(e.Data)})
@@ -192,7 +184,7 @@ func (s *Simulator) applyEntry(ns *nodeState, e raft.Entry) {
 		// Only the leader answers clients; followers apply for state but do not complete client operations.
 		s.completeIfLeader(ns, cmd, res)
 	}
-	// Advancing applied may unblock reads waiting on this index.
+
 	s.servePendingReads(ns)
 }
 

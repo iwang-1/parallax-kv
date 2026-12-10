@@ -72,7 +72,7 @@ func newRaft(cfg Config, storage LogStorage) (*raft, error) {
 		lead:             None,
 		heartbeatTimeout: cfg.HeartbeatTicks,
 	}
-	// Recover persisted term/vote/commit.
+
 	r.Term = hs.Term
 	r.Vote = hs.Vote
 	if hs.Commit > r.raftLog.committed {
@@ -96,7 +96,6 @@ func (r *raft) send(m Message) {
 	if m.Term == 0 && m.Type != MsgPropose {
 		switch m.Type {
 		case MsgPreVote, MsgPreVoteResp:
-			// Term set explicitly by caller.
 		default:
 			m.Term = r.Term
 		}
@@ -157,8 +156,7 @@ func (r *raft) maybeCommit() bool {
 		matches = append(matches, r.prs[id].Match)
 	}
 	sort.Slice(matches, func(i, j int) bool { return matches[i] < matches[j] })
-	// The commit index is the highest index replicated on a majority: with
-	// the list sorted ascending, that is the element at position len-quorum.
+
 	mci := matches[len(matches)-r.quorum()]
 	if !r.raftLog.maybeCommit(mci, r.Term) {
 		return false
@@ -201,8 +199,7 @@ func (r *raft) becomeLeader() {
 	r.reset(r.Term)
 	r.lead = r.id
 	r.state = StateLeader
-	// Append the term's no-op entry to establish the commit rule for
-	// prior-term entries (Figure-8).
+
 	r.appendEntry(Entry{Type: EntryNoop})
 }
 
@@ -242,7 +239,6 @@ func (r *raft) campaign() {
 }
 
 func (r *raft) solicitVotes(t MessageType, voteTerm uint64) {
-	// Vote for itself; a single-node cluster wins immediately.
 	r.recordVote(r.id, true)
 	if r.tallyGranted() >= r.quorum() {
 		if t == MsgPreVote {

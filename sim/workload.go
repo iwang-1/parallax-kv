@@ -28,7 +28,7 @@ func (s *Simulator) startWorkload() {
 	for i := 0; i < n; i++ {
 		c := &client{id: uint64(i + 1)}
 		s.clients = append(s.clients, c)
-		// Stagger first issue across [0, ThinkMax].
+
 		s.scheduleClientOp(c, s.drawThink())
 	}
 }
@@ -41,7 +41,7 @@ func (s *Simulator) scheduleClientOp(c *client, after VirtualTime) {
 
 func (s *Simulator) issue(c *client) {
 	if c.pending {
-		return // already have one in flight; retry path handles progress
+		return
 	}
 	c.seq++
 	c.attempt = 0
@@ -86,12 +86,11 @@ func (s *Simulator) submitWrite(c *client) {
 			s.drain(ns)
 			return
 		}
-		// Redirect: adopt this node's leader hint for the next candidate.
+
 		if lh := ns.node.Leader(); lh != 0 {
 			c.leaderHint = lh
 		}
 	}
-	// No node accepted; the retry timer will try again after a new election.
 }
 
 func (s *Simulator) submitRead(c *client) {
@@ -167,7 +166,7 @@ func (s *Simulator) servePendingReads(ns *nodeState) {
 
 func (s *Simulator) serveRead(ns *nodeState, rs raft.ReadState) {
 	if ns.node == nil || ns.node.State() != raft.StateLeader {
-		return // only the confirmed leader serves the read
+		return
 	}
 	if len(rs.RequestCtx) != 16 {
 		return

@@ -74,7 +74,7 @@ func TestReadIndexNotReleasedAfterLeadershipLoss(t *testing.T) {
 	if err := leader.Step(Message{Type: MsgReadIndex, Context: []byte("stale")}); err != nil {
 		t.Fatalf("readindex: %v", err)
 	}
-	leader.drainMsgs() // drop the confirming heartbeats (partition)
+	leader.drainMsgs()
 
 	leader.Step(Message{Type: MsgAppend, From: 2, To: 1, Term: leader.Term + 5, LogIndex: leader.raftLog.lastIndex(), LogTerm: leader.raftLog.lastTerm(), Commit: 0})
 	if leader.state == StateLeader {

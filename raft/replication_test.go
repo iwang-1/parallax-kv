@@ -56,9 +56,9 @@ func TestAppendConflictBacktracking(t *testing.T) {
 	)
 
 	lead := newTestRaft(t, 1, []uint64{1, 2, 3}, false)
-	lead.becomeCandidate() // term 1
-	lead.becomeCandidate() // term 2
-	lead.becomeLeader()    // term... reset keeps term, appends no-op at term 2
+	lead.becomeCandidate()
+	lead.becomeCandidate()
+	lead.becomeLeader()
 	lead.Term = 3
 	lead.raftLog = mustLog(t)
 	lead.raftLog.append(
@@ -67,7 +67,7 @@ func TestAppendConflictBacktracking(t *testing.T) {
 	)
 	lead.prs = map[uint64]*progress{
 		1: {Match: 2, Next: 3},
-		2: {Match: 0, Next: 4}, // optimistically points past follower's log
+		2: {Match: 0, Next: 4},
 		3: {Match: 0, Next: 4},
 	}
 	lead.state = StateLeader

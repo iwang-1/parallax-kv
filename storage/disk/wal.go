@@ -18,12 +18,10 @@ func Open(dir string) (*Storage, error) {
 	}
 	s := &Storage{dir: dir}
 
-	// Load the newest snapshot (if any) to establish the log's base index.
 	if err := s.loadLatestSnapshot(); err != nil {
 		return nil, err
 	}
 
-	// Replay WAL segments in order to rebuild hard state and the log tail.
 	segs, err := s.listSegments()
 	if err != nil {
 		return nil, err
@@ -47,13 +45,11 @@ func Open(dir string) (*Storage, error) {
 		}
 	}
 
-	// A mismatch snapshot is durable before its WAL truncation marker.
 	repairSnapshotTruncation := s.snapshotTruncationPending
 	if repairSnapshotTruncation {
 		s.entries = nil
 	}
 
-	// Open (or create) the active segment for appending.
 	if err := s.openActiveSegment(segs); err != nil {
 		return nil, err
 	}
@@ -95,7 +91,7 @@ func (s *Storage) listSegments() ([]string, error) {
 			segs = append(segs, n)
 		}
 	}
-	sort.Strings(segs) // zero-padded sequence => lexical == numeric order
+	sort.Strings(segs)
 	return segs, nil
 }
 
@@ -109,7 +105,6 @@ func (s *Storage) replaySegment(name string) (torn bool, err error) {
 	for off < len(data) {
 		payload, n, ferr := readFrame(data, off)
 		if ferr != nil {
-			// Torn tail: truncate the file here and stop replaying.
 			return true, s.truncateSegment(path, int64(off))
 		}
 		if aerr := s.applyRecord(payload); aerr != nil {
@@ -160,12 +155,10 @@ func (s *Storage) applyEntryRecord(e raft.Entry) error {
 	s.noteSegmentEntry(s.replaySeq, e.Index)
 	off := s.offset()
 	if e.Index <= off {
-		// Covered by the snapshot; ignore.
 		return nil
 	}
 	pos := e.Index - (off + 1)
 	if pos > uint64(len(s.entries)) {
-		// Gap in the log: corrupt/non-contiguous stream.
 		return errTornFrame
 	}
 	s.entries = append(s.entries[:pos], e)

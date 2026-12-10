@@ -4,8 +4,7 @@ import "github.com/iwang-1/parallax-kv/raft"
 
 func (s *Simulator) sendMessage(from uint64, m raft.Message) {
 	to := m.To
-	// A message to self is delivered locally without touching the network
-	// (the core may loop back a vote to itself, etc.).
+
 	if to == from {
 		s.scheduleDeliver(0, from, to, m)
 		return

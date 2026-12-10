@@ -106,7 +106,7 @@ func TestCompactWALRemovesCoveredSegmentsAndRecovers(t *testing.T) {
 }
 
 func TestCompactWALKeepsSegmentsHoldingEntriesPastTheSnapshot(t *testing.T) {
-	withSmallSegments(t, 1<<20) // one segment for everything
+	withSmallSegments(t, 1<<20)
 	dir := t.TempDir()
 	s := mustOpen(t, dir)
 	appendSynced(t, s, 1, 20)

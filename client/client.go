@@ -133,8 +133,6 @@ type GetResult struct {
 
 // Get reads key via the linearizable ReadIndex path.
 func (c *Client) Get(ctx context.Context, key string) (GetResult, error) {
-	// Reads are idempotent and take the ReadIndex path; the header's seq is
-	// ignored by the server for Get but sent for uniformity.
 	h := c.header()
 	var last error
 	for try := 0; try < c.maxTry; try++ {

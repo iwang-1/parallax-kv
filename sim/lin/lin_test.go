@@ -58,7 +58,7 @@ func TestCompleteUnknownIDIsNoop(t *testing.T) {
 	h.Complete(42, kv.Result{Status: kv.StatusOK}, 5)
 	id := h.Invoke(1, kv.Command{ClientID: 1, Seq: 1, Op: kv.OpGet, Key: "k"}, 1)
 	h.Complete(id, kv.Result{Status: kv.StatusNotFound}, 2)
-	h.Complete(id, kv.Result{Status: kv.StatusOK}, 3) // duplicate complete
+	h.Complete(id, kv.Result{Status: kv.StatusOK}, 3)
 	if got := len(h.Operations()); got != 1 {
 		t.Fatalf("operations = %d, want 1", got)
 	}
@@ -106,7 +106,7 @@ func TestModelRejectsStaleRead(t *testing.T) {
 	ops := []Operation{
 		opPut(1, "k", "a", 1, 0, 10),
 		opPut(1, "k", "b", 2, 11, 19),
-		opGet(2, "k", "a", 1, 20, 30), // stale: "b" is the only legal value here
+		opGet(2, "k", "a", 1, 20, 30),
 	}
 	if got := checkOps(t, ops); got != porcupine.Illegal {
 		t.Fatalf("stale read reported %v, want Illegal", got)

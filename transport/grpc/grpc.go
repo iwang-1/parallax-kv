@@ -85,7 +85,6 @@ func (t *PeerTransport) Step(_ context.Context, req *raftpb.StepRequest) (*raftp
 		select {
 		case t.recvCh <- m:
 		default:
-			// Inbound buffer full: drop.
 		}
 	}
 	return &raftpb.StepResponse{}, nil
@@ -111,7 +110,6 @@ func (t *PeerTransport) Send(msgs []raft.Message) {
 		select {
 		case s.ch <- batch:
 		default:
-			// Peer backlog full: drop this batch.
 		}
 	}
 }
@@ -155,7 +153,7 @@ func (s *peerSender) run() {
 			if client == nil {
 				c, err := grpc.NewClient(s.addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 				if err != nil {
-					continue // drop batch; retry dial on next send
+					continue
 				}
 				conn, client = c, raftpb.NewRaftTransportClient(c)
 			}
@@ -165,7 +163,6 @@ func (s *peerSender) run() {
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
 			if _, err := client.Step(ctx, req); err != nil {
-				// Transient failure: drop this batch and drop the conn so the next send redials.
 				if conn != nil {
 					_ = conn.Close()
 				}

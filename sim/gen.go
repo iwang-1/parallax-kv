@@ -22,8 +22,7 @@ func (s *Simulator) genCommand(c *client) kv.Command {
 	case r < w.PutRatio+w.DeleteRatio+w.CasRatio:
 		cmd.Op = kv.OpCAS
 		cmd.Value = s.valueFor(c)
-		// Expect a stable, likely-mismatching prior value most of the time; occasionally target create-if-absent
-		// (nil Expect).
+
 		if s.rng.Float64() < 0.5 {
 			cmd.Expect = []byte("v-" + strconv.FormatUint(c.id, 10))
 		}

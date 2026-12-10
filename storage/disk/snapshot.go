@@ -169,11 +169,11 @@ func (s *Storage) loadLatestSnapshot() error {
 			names = append(names, n)
 		}
 	}
-	sort.Strings(names) // newest (highest index) last
+	sort.Strings(names)
 	for i := len(names) - 1; i >= 0; i-- {
 		stored, err := readSnapshotFile(filepath.Join(s.dir, names[i]))
 		if err != nil {
-			continue // torn/corrupt: fall back to an older snapshot
+			continue
 		}
 		s.snapshot = stored.snapshot
 		s.snapshotTruncationPending = stored.truncateSuffix

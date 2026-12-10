@@ -268,8 +268,7 @@ func (iv *invariants) checkLogMatching(nodes map[uint64]*nodeState) error {
 					"log matching violated at index %d term %d: node %d has digest %x but node %d has digest %x",
 					idx, m.term, prev.node, prev.digest, id, m.digest)
 			}
-			// Keep the higher-term mark so a later same-term comparison uses the freshest entry (a lower-term entry
-			// there is an uncommitted tail about to be overwritten).
+
 			if m.term > prev.term {
 				seen[idx] = m
 			}
@@ -279,7 +278,6 @@ func (iv *invariants) checkLogMatching(nodes map[uint64]*nodeState) error {
 }
 
 func (iv *invariants) checkLeaderCompleteness(nodes map[uint64]*nodeState) error {
-	// Fold newly persisted commit advances into the run-wide authority.
 	for _, id := range iv.peers {
 		ns := nodes[id]
 		if ns == nil {
@@ -329,8 +327,6 @@ func (iv *invariants) checkLeaderCompleteness(nodes map[uint64]*nodeState) error
 		iv.commitCursor[id] = len(records)
 	}
 
-	// Iv.committed only ever gains keys, so the ascending index list is stable between steps until a new index
-	// appears.
 	if len(iv.committed) != iv.sortedCommittedLen {
 		iv.sortedCommitted = iv.sortedCommitted[:0]
 		for index := range iv.committed {
@@ -343,7 +339,6 @@ func (iv *invariants) checkLeaderCompleteness(nodes map[uint64]*nodeState) error
 	}
 	indexes := iv.sortedCommitted
 
-	// Check each live leader.
 	for _, id := range iv.peers {
 		ns := nodes[id]
 		if ns == nil || ns.crashed || ns.node == nil || ns.node.State() != raft.StateLeader {
@@ -353,8 +348,7 @@ func (iv *invariants) checkLeaderCompleteness(nodes map[uint64]*nodeState) error
 		if term == 0 {
 			continue
 		}
-		// The verdict is a pure function of the leader's durable log (fixed by its storage generation), the
-		// committed set (fixed by committedVersion), and this leader's term (which selects the commitments it answers for).
+
 		key := leaderCheck{
 			generation:       storageGeneration(ns.storage),
 			committedVersion: iv.committedVersion,
@@ -393,8 +387,7 @@ func (iv *invariants) checkLeaderCompleteness(nodes map[uint64]*nodeState) error
 				"leader completeness violated: leader %d (term %d) is missing committed index %d; snapshot covers through %d",
 				id, term, index, view.snapshotIndex)
 		}
-		// This leader satisfied completeness for the current inputs; record them so an unchanged (generation,
-		// committedVersion, term) skips the scan next step.
+
 		iv.leaderCheckState[id] = key
 	}
 	return nil

@@ -174,8 +174,6 @@ func New(cfg Config) (*Server, error) {
 		readWaiters:  make(map[string]readWaiter),
 	}
 
-	// Recover applied state from any persisted snapshot so a restarted node
-	// resumes from its compacted prefix rather than index 0.
 	if snap, err := stor.Snapshot(); err == nil && snap.Metadata.Index > 0 {
 		if len(snap.Data) > 0 {
 			if err := s.sm.Restore(snap.Data); err != nil {
@@ -198,7 +196,6 @@ func (s *Server) Run(ctx context.Context) error {
 	}
 	s.tr = tr
 
-	// Client-facing KVService.
 	lis, err := net.Listen("tcp", s.cfg.ListenClient)
 	if err != nil {
 		s.shutdown()

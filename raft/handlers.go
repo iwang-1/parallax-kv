@@ -18,7 +18,6 @@ func (r *raft) stepFollower(m Message) {
 }
 
 func (r *raft) stepCandidate(m Message) {
-	// A candidate expects the vote-response type matching its phase.
 	myVoteResp := MsgVoteResp
 	if r.state == StatePreCandidate {
 		myVoteResp = MsgPreVoteResp
@@ -47,7 +46,6 @@ func (r *raft) stepCandidate(m Message) {
 				r.bcastAppend()
 			}
 		case rejected >= r.quorum():
-			// Lost the election; wait out the timer as a follower.
 			r.becomeFollower(r.Term, None)
 		}
 	}
@@ -60,7 +58,6 @@ func (r *raft) stepLeader(m Message) {
 	case MsgHeartbeatResp:
 		r.handleHeartbeatResp(m)
 	case MsgInstallSnapshotResp:
-		// Treat as an append ack at the snapshot index.
 		pr := r.prs[m.From]
 		if pr != nil {
 			pr.maybeUpdate(m.LogIndex)
@@ -71,7 +68,6 @@ func (r *raft) stepLeader(m Message) {
 
 func (r *raft) handleAppend(m Message) {
 	if m.LogIndex < r.raftLog.committed {
-		// The leader is behind our commit index; tell it our commit point.
 		r.send(Message{To: m.From, Type: MsgAppendResp, LogIndex: r.raftLog.committed})
 		return
 	}
@@ -79,7 +75,7 @@ func (r *raft) handleAppend(m Message) {
 		r.send(Message{To: m.From, Type: MsgAppendResp, LogIndex: mlastIndex})
 		return
 	}
-	// Rejected: compute a conflict hint for fast backtracking.
+
 	hintIndex := min(m.LogIndex, r.raftLog.lastIndex())
 	hintIndex, hintTerm := r.findConflictByTerm(hintIndex, m.LogTerm)
 	r.send(Message{
@@ -96,7 +92,6 @@ func (r *raft) findConflictByTerm(index, term uint64) (uint64, uint64) {
 	for index > 0 {
 		t, err := r.raftLog.term(index)
 		if err != nil {
-			// Compacted; stop here.
 			break
 		}
 		if t <= term {
@@ -121,7 +116,6 @@ func (r *raft) handleSnapshot(m Message) {
 	if r.restore(*m.Snapshot) {
 		r.send(Message{To: m.From, Type: MsgInstallSnapshotResp, LogIndex: r.raftLog.lastIndex()})
 	} else {
-		// Snapshot already covered; ack at our commit index.
 		_ = sindex
 		_ = sterm
 		r.send(Message{To: m.From, Type: MsgInstallSnapshotResp, LogIndex: r.raftLog.committed})
@@ -132,8 +126,7 @@ func (r *raft) restore(snap Snapshot) bool {
 	if snap.Metadata.Index <= r.raftLog.committed {
 		return false
 	}
-	// If we already have the covered entry with a matching term, fast-forward
-	// the commit index instead of discarding the log.
+
 	if r.raftLog.matchTerm(snap.Metadata.Index, snap.Metadata.Term) {
 		r.raftLog.commitTo(snap.Metadata.Index)
 		return false
@@ -155,7 +148,6 @@ func (r *raft) handleAppendResp(m Message) {
 	}
 	if pr.maybeUpdate(m.LogIndex) {
 		if r.maybeCommit() {
-			// Commit advanced; tell followers so they can apply.
 			r.bcastAppend()
 		}
 	}
@@ -164,7 +156,6 @@ func (r *raft) handleAppendResp(m Message) {
 func (r *raft) decrHint(m Message) uint64 {
 	hint := m.RejectHint
 	if m.HintTerm > 0 {
-		// Scan our log back to the last index whose term is <= HintTerm.
 		li := r.raftLog.lastIndex()
 		if hint > li {
 			hint = li

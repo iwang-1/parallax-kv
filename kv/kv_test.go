@@ -370,7 +370,7 @@ func TestRestoreErrors(t *testing.T) {
 	hugeSessions = appendUint64(hugeSessions, ^uint64(0))
 	cases["huge session count"] = hugeSessions
 	hugeKeys := []byte{snapshotEncodingVersion}
-	hugeKeys = appendUint64(hugeKeys, 0) // zero sessions
+	hugeKeys = appendUint64(hugeKeys, 0)
 	hugeKeys = appendUint64(hugeKeys, ^uint64(0))
 	cases["huge key count"] = hugeKeys
 
@@ -438,7 +438,7 @@ func TestDeterministicApply(t *testing.T) {
 	}
 
 	m1, m2 := NewStateMachine(), NewStateMachine()
-	var m3 *StateMachine // restored mid-stream from m1's snapshot
+	var m3 *StateMachine
 	for i, cmd := range cmds {
 		r1 := m1.Apply(cmd)
 		r2 := m2.Apply(cmd)

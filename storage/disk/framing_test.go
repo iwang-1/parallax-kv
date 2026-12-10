@@ -96,7 +96,7 @@ func TestReadFrameTruncatedPayload(t *testing.T) {
 
 func TestReadFrameBadCRC(t *testing.T) {
 	buf := appendFrame(nil, []byte("payload"))
-	buf[len(buf)-1] ^= 0xFF // corrupt a payload byte
+	buf[len(buf)-1] ^= 0xFF
 	if _, _, err := readFrame(buf, 0); err != errTornFrame {
 		t.Fatalf("err = %v, want errTornFrame", err)
 	}
