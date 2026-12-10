@@ -27,8 +27,6 @@ type snapshotTestHooks struct {
 // Snapshot file format: a single framed record whose payload is [index uint64][term uint64][dataLen
 // uint32][data ...][flags uint8] wrapped in the same {payloadLen, crc32c} frame as WAL records, so a torn.
 
-// snapPayload serializes snapshot metadata + data into a record payload
-// (no type tag; snapshot files hold exactly one record).
 func snapPayload(snap raft.Snapshot, truncateSuffix bool) []byte {
 	dataEnd := 8 + 8 + 4 + len(snap.Data)
 	buf := make([]byte, dataEnd+1)
@@ -42,7 +40,6 @@ func snapPayload(snap raft.Snapshot, truncateSuffix bool) []byte {
 	return buf
 }
 
-// parseSnapPayload is the inverse of snapPayload.
 func parseSnapPayload(payload []byte) (storedSnapshot, error) {
 	if len(payload) < 20 {
 		return storedSnapshot{}, errTornFrame
@@ -79,8 +76,7 @@ func (s *Storage) Snapshot() (raft.Snapshot, error) {
 	return s.snapshot, nil
 }
 
-// ApplySnapshot implements raft.LogStorage. It writes snap to a new snapshot file atomically (tmp + fsync +
-// rename + dir-fsync), then updates the in-memory mirror.
+// ApplySnapshot implements raft.LogStorage.
 func (s *Storage) ApplySnapshot(snap raft.Snapshot) error {
 	if snap.Metadata.Index <= s.offset() {
 		return raft.ErrCompacted
@@ -127,8 +123,6 @@ func (s *Storage) ApplySnapshot(snap raft.Snapshot) error {
 	return nil
 }
 
-// writeSnapshotFile durably writes snap using the atomic tmp+fsync+rename+
-// dir-fsync sequence.
 func (s *Storage) writeSnapshotFile(snap raft.Snapshot, truncateSuffix bool) error {
 	final := filepath.Join(s.dir, snapshotName(snap.Metadata.Index))
 	tmp := final + ".tmp"
@@ -160,7 +154,6 @@ func (s *Storage) writeSnapshotFile(snap raft.Snapshot, truncateSuffix bool) err
 	return fsyncDir(s.dir)
 }
 
-// LoadLatestSnapshot finds the newest intact snapshot file and loads it into the in-memory mirror.
 func (s *Storage) loadLatestSnapshot() error {
 	ents, err := os.ReadDir(s.dir)
 	if err != nil {
@@ -190,7 +183,6 @@ func (s *Storage) loadLatestSnapshot() error {
 	return nil
 }
 
-// readSnapshotFile reads and validates a single snapshot file.
 func readSnapshotFile(path string) (storedSnapshot, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {

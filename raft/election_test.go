@@ -28,7 +28,6 @@ func TestElectionBasic(t *testing.T) {
 		if nw.peers[2].state != StateFollower || nw.peers[3].state != StateFollower {
 			t.Fatalf("preVote=%v followers not in follower state", preVote)
 		}
-		// Followers must have adopted the leader's term and identity.
 		for _, id := range []uint64{2, 3} {
 			if nw.peers[id].lead != 1 {
 				t.Fatalf("preVote=%v node %d lead = %d, want 1", preVote, id, nw.peers[id].lead)
@@ -47,11 +46,8 @@ func TestLeaderReelectionAfterPartition(t *testing.T) {
 	}
 	oldTerm := nw.peers[1].Term
 
-	// Partition the leader away from the majority {2,3}.
 	nw.isolate(1)
 
-	// The surviving majority must elect a new leader at a higher term. Both survivors tick so their leader
-	// leases (stickiness) expire and a PreVote can succeed.
 	var majorityLeader uint64
 	for i := 0; i < 6*nw.peers[2].cfg.ElectionTicks && majorityLeader == 0; i++ {
 		nw.peers[2].tick()
@@ -70,8 +66,6 @@ func TestLeaderReelectionAfterPartition(t *testing.T) {
 		t.Fatalf("new leader term %d not > old term %d", nw.peers[majorityLeader].Term, oldTerm)
 	}
 
-	// Heal the partition; ticking drives heartbeats that depose the stale
-	// leader (node 1) once it sees the higher term.
 	nw.recover(1)
 	for i := 0; i < 3*nw.peers[majorityLeader].cfg.ElectionTicks; i++ {
 		for _, id := range nw.ids {
@@ -93,7 +87,6 @@ func TestElectionSafetyOneLeaderPerTerm(t *testing.T) {
 	r := newTestRaft(t, 1, []uint64{1, 2, 3}, false)
 	r.becomeFollower(5, None)
 
-	// First vote request in term 5 from node 2 with an up-to-date log.
 	r.Step(Message{Type: MsgVote, From: 2, To: 1, Term: 5, LogIndex: 0, LogTerm: 0})
 	resp := r.drainMsgs()
 	if len(resp) != 1 || resp[0].Reject {
@@ -103,8 +96,6 @@ func TestElectionSafetyOneLeaderPerTerm(t *testing.T) {
 		t.Fatalf("vote = %d, want 2", r.Vote)
 	}
 
-	// Second, competing vote request in the same term from node 3 must be
-	// rejected (already voted for 2).
 	r.Step(Message{Type: MsgVote, From: 3, To: 1, Term: 5, LogIndex: 0, LogTerm: 0})
 	resp = r.drainMsgs()
 	if len(resp) != 1 || !resp[0].Reject {
@@ -116,7 +107,6 @@ func TestElectionSafetyOneLeaderPerTerm(t *testing.T) {
 // shorter/older log is denied.
 func TestVoteRejectStaleLog(t *testing.T) {
 	r := newTestRaft(t, 1, []uint64{1, 2, 3}, false)
-	// Give node 1 a log ending at term 3, index 2.
 	r.becomeFollower(3, None)
 	r.raftLog.append(Entry{Term: 2, Index: 1}, Entry{Term: 3, Index: 2})
 
@@ -161,21 +151,16 @@ func TestPreVoteDoesNotBumpTerm(t *testing.T) {
 	if len(resp) != 1 || resp[0].Type != MsgPreVoteResp {
 		t.Fatalf("want a PreVoteResp, got %+v", resp)
 	}
-	// Grant is allowed because the probe term (6) exceeds ours and the log is
-	// up to date; the key invariant is that our term stayed at 5.
 }
 
 // TestPreVoteRejectsPartitionedNode is the canonical PreVote scenario: a node partitioned away has inflated
 // its term via repeated pre-campaigns; on rejoin it must not disrupt the stable leader.
 func TestPreVoteRejectsPartitionedNode(t *testing.T) {
 	r := newTestRaft(t, 1, []uint64{1, 2, 3}, true)
-	// Node 1 is a healthy follower with a live leader (node 2) at term 4 and
-	// some committed log.
 	r.becomeFollower(4, 2)
 	r.raftLog.append(Entry{Term: 4, Index: 1})
 	r.electionElapsed = 0
 
-	// A partitioned node 3 pre-campaigns at term 99 but with an EMPTY log.
 	r.Step(Message{Type: MsgPreVote, From: 3, To: 1, Term: 99, LogIndex: 0, LogTerm: 0})
 	resp := r.drainMsgs()
 	if len(resp) != 1 || !resp[0].Reject {

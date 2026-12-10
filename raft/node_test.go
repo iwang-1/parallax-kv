@@ -5,8 +5,6 @@ import (
 	"testing"
 )
 
-// DriveNode is a minimal single-node driver that closes the Ready/Advance loop against a testStorage,
-// mimicking the persist-before-send discipline: it persists HardState/Entries to storage, then "sends".
 type driveNode struct {
 	n       *Node
 	st      *testStorage
@@ -24,12 +22,10 @@ func newDriveNode(t *testing.T, cfg Config) *driveNode {
 	return &driveNode{n: n, st: st}
 }
 
-// pump drains all pending Ready batches, enforcing persist-before-send.
 func (d *driveNode) pump(t *testing.T) {
 	t.Helper()
 	for d.n.HasReady() {
 		rd := d.n.Ready()
-		// 1. Persist BEFORE sending.
 		if rd.HardState != nil {
 			if err := d.st.SetHardState(*rd.HardState); err != nil {
 				t.Fatalf("SetHardState: %v", err)
@@ -40,11 +36,8 @@ func (d *driveNode) pump(t *testing.T) {
 				t.Fatalf("AppendEntries: %v", err)
 			}
 		}
-		// 2. Send.
 		d.sent = append(d.sent, rd.Messages...)
-		// 3. Apply.
 		d.applied = append(d.applied, rd.CommittedEntries...)
-		// 4. Advance.
 		d.n.Advance(PersistAck{})
 	}
 }
@@ -55,7 +48,6 @@ func TestNodeReadyPersistThenApply(t *testing.T) {
 	cfg := testConfig(1, []uint64{1}, false, 1)
 	d := newDriveNode(t, cfg)
 
-	// Tick to become leader.
 	for i := 0; i < 2*cfg.ElectionTicks; i++ {
 		d.n.Tick()
 		d.pump(t)
@@ -64,19 +56,16 @@ func TestNodeReadyPersistThenApply(t *testing.T) {
 		t.Fatalf("state = %s, want leader", d.n.State())
 	}
 
-	// The leader's no-op entry must have been persisted and applied.
 	last, _ := d.st.LastIndex()
 	if last < 1 {
 		t.Fatalf("no-op not persisted, lastIndex = %d", last)
 	}
 
-	// Propose a command.
 	if err := d.n.Step(Message{Type: MsgPropose, Entries: []Entry{{Data: []byte("k=v")}}}); err != nil {
 		t.Fatalf("propose: %v", err)
 	}
 	d.pump(t)
 
-	// The command entry must be persisted and applied.
 	var found bool
 	for _, e := range d.applied {
 		if e.Type == EntryNormal && string(e.Data) == "k=v" {
@@ -87,7 +76,6 @@ func TestNodeReadyPersistThenApply(t *testing.T) {
 		t.Fatalf("proposed entry not applied; applied = %+v", d.applied)
 	}
 
-	// Applied entries must never be re-surfaced.
 	prevApplied := len(d.applied)
 	d.pump(t)
 	if len(d.applied) != prevApplied {

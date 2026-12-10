@@ -1,7 +1,6 @@
 package raft
 
-// MessageType identifies the kind of a Message. Every input to the state machine — peer RPCs, client
-// proposals, and read requests — is a Message stepped through Node.Step; every output is a Message emitted in Ready.
+// MessageType identifies the kind of a Message.
 type MessageType uint8
 
 const (
@@ -10,11 +9,9 @@ const (
 
 	// Local input messages (never sent over the wire).
 
-	// MsgPropose asks the leader to append Entries[i].Data as new log
-	// entries. Followers reject proposals with ErrNotLeader.
+	// MsgPropose asks the leader to append Entries[i].Data as new log entries.
 	MsgPropose
-	// MsgReadIndex requests a linearizable read point. Context carries an
-	// opaque correlation token echoed back in the released ReadState.
+	// MsgReadIndex requests a linearizable read point.
 	MsgReadIndex
 
 	// Election messages.
@@ -22,24 +19,20 @@ const (
 	// MsgPreVote probes whether an election could be won without
 	// disturbing a live leader; it does not increment terms.
 	MsgPreVote
-	// MsgPreVoteResp answers a MsgPreVote. Reject reports the verdict.
+	// MsgPreVoteResp answers a MsgPreVote.
 	MsgPreVoteResp
-	// MsgVote is a RequestVote RPC. LogIndex/LogTerm carry the
-	// candidate's last log entry for the up-to-date check.
+	// MsgVote is a RequestVote RPC.
 	MsgVote
-	// MsgVoteResp answers a MsgVote. Reject reports the verdict.
+	// MsgVoteResp answers a MsgVote.
 	MsgVoteResp
 
 	// Replication messages.
 
-	// MsgAppend is an AppendEntries RPC. LogIndex/LogTerm identify the entry immediately preceding Entries;
-	// Commit is the leader's commit index.
+	// MsgAppend is an AppendEntries RPC.
 	MsgAppend
-	// MsgAppendResp answers a MsgAppend. On success LogIndex is the last index now matched; on rejection
-	// RejectHint/HintTerm carry the follower's conflict hint for fast backtracking.
+	// MsgAppendResp answers a MsgAppend.
 	MsgAppendResp
-	// MsgHeartbeat is an empty leader heartbeat. Context carries pending
-	// ReadIndex tokens awaiting quorum confirmation.
+	// MsgHeartbeat is an empty leader heartbeat.
 	MsgHeartbeat
 	// MsgHeartbeatResp acknowledges a heartbeat, echoing Context.
 	MsgHeartbeatResp
@@ -51,16 +44,13 @@ const (
 	MsgInstallSnapshotResp
 )
 
-// Message is the single envelope for all state-machine inputs and outputs. Unused fields are left at their
-// zero values; which fields are meaningful depends on Type (see the MessageType constants).
+// Message is the single envelope for all state-machine inputs and outputs.
 type Message struct {
 	Type MessageType
-	// From and To are node IDs. Node IDs are positive; 0 means "none".
-	// Local messages (MsgPropose, MsgReadIndex) leave both at 0.
+	// From and To are node IDs.
 	From uint64
 	To   uint64
-	// Term is the sender's current term. For MsgPreVote it is the term
-	// the candidate would campaign at, not its current term.
+	// Term is the sender's current term.
 	Term uint64
 	// LogIndex and LogTerm identify a log position: the candidate's last entry (votes), the entry preceding
 	// Entries (appends), or the last matched index (append responses).
@@ -131,8 +121,7 @@ type ReadState struct {
 	RequestCtx []byte
 }
 
-// Ready is a batch of outputs the driver must process, in order: 1. Persist HardState, Entries, and
-// Snapshot durably (fsync) — before step 2.
+// Ready is a batch of outputs the driver must process, in order: 1.
 type Ready struct {
 	// HardState is non-nil when term, vote, or commit changed.
 	HardState *HardState
@@ -142,8 +131,7 @@ type Ready struct {
 	Snapshot *Snapshot
 	// CommittedEntries are entries known committed but not yet applied.
 	CommittedEntries []Entry
-	// Messages are outbound messages. They must not be sent until
-	// HardState and Entries are durable.
+	// Messages are outbound messages.
 	Messages []Message
 	// ReadStates are ReadIndex requests whose leadership has been
 	// confirmed by a heartbeat quorum.

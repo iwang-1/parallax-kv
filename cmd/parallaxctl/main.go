@@ -1,5 +1,4 @@
-// Command parallaxctl is the CLI client for a parallax-kv cluster. It dials every node in --cluster and
-// follows leader redirects automatically, so any address may be given.
+// Command parallaxctl is the CLI client for a parallax-kv cluster.
 package main
 
 import (
@@ -92,8 +91,6 @@ func run() error {
 	return nil
 }
 
-// runCas parses the cas subcommand, which owns its own --create flag so it
-// may appear after the "cas" word (unlike the global flags).
 func runCas(ctx context.Context, c *client.Client, args []string) error {
 	cfs := flag.NewFlagSet("cas", flag.ExitOnError)
 	create := cfs.Bool("create", false, "require the key to be absent (create-if-absent)")

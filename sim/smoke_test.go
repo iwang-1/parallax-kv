@@ -6,8 +6,6 @@ import (
 	"github.com/iwang-1/parallax-kv/raft"
 )
 
-// SmokeConfig is a low-fault config for the S2a integration smoke tests: a 3-node cluster on a fast,
-// lightly perturbed network.
 func smokeConfig(seed uint64) Config {
 	c := baseConfig(seed)
 	c.Net.DropRate = 0.01
@@ -15,8 +13,6 @@ func smokeConfig(seed uint64) Config {
 	return c
 }
 
-// currentLeaders returns the IDs of live nodes that currently report
-// StateLeader, in ascending order.
 func (s *Simulator) currentLeaders() []uint64 {
 	var out []uint64
 	for _, id := range s.peers {
@@ -31,14 +27,10 @@ func (s *Simulator) currentLeaders() []uint64 {
 	return out
 }
 
-// LeaderElected reports whether at least one node became leader at any point during the run so far
-// (observed via the applied log gaining current-term entries, or a live leader right now).
 func (s *Simulator) sawLeader() bool {
 	if len(s.currentLeaders()) > 0 {
 		return true
 	}
-	// A leader may have stepped down after committing; the trace records
-	// every entry applied, so any applied entry implies a leader existed.
 	for _, id := range s.peers {
 		if ns := s.nodes[id]; ns != nil && len(ns.appliedLog) > 0 {
 			return true
@@ -48,7 +40,7 @@ func (s *Simulator) sawLeader() bool {
 }
 
 // TestSmokeElectAndReplicate is the S2a headline: a 3-node cluster running the real raft core elects a
-// leader, replicates client writes, and completes a basic client workload — all on the deterministic simulator.
+// leader, replicates client writes, and completes a basic client workload - all on the deterministic simulator.
 func TestSmokeElectAndReplicate(t *testing.T) {
 	s, err := New(smokeConfig(1))
 	if err != nil {
@@ -58,13 +50,10 @@ func TestSmokeElectAndReplicate(t *testing.T) {
 		t.Fatalf("run: %v", err)
 	}
 
-	// (1) A leader was elected.
 	if !s.sawLeader() {
 		t.Fatal("no leader was ever elected")
 	}
 
-	// (2) Writes were replicated and committed: every live node applied a nonempty prefix, and the applied
-	// prefixes agree (checked every step by the invariant checker, which returned nil above).
 	maxApplied := uint64(0)
 	for _, id := range s.peers {
 		if ns := s.nodes[id]; ns != nil && ns.applied > maxApplied {
@@ -75,14 +64,11 @@ func TestSmokeElectAndReplicate(t *testing.T) {
 		t.Fatal("no entries were ever committed/applied")
 	}
 
-	// (3) The client workload made progress: operations completed.
 	ops := s.History().Operations()
 	if len(ops) == 0 {
 		t.Fatal("real core completed zero client operations")
 	}
 
-	// (4) The client-observed history is linearizable: Porcupine finds a valid single-copy serialization of
-	// every completed operation.
 	if err := s.CheckLinearizability(); err != nil {
 		t.Fatalf("linearizability check failed: %v", err)
 	}

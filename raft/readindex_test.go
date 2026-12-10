@@ -35,18 +35,15 @@ func TestReadIndexSingleNode(t *testing.T) {
 func TestReadIndexQuorumConfirm(t *testing.T) {
 	nw := bootstrapLeader(t)
 	leader := nw.peers[1]
-	// Drain any residual heartbeat traffic.
 	nw.deliverAll()
 
 	ctx := []byte("read-A")
 	if err := leader.Step(Message{Type: MsgReadIndex, Context: ctx}); err != nil {
 		t.Fatalf("readindex: %v", err)
 	}
-	// The read must NOT be released yet: only the leader has acked.
 	if len(leader.readStates) != 0 {
 		t.Fatalf("read released before quorum confirm")
 	}
-	// Deliver the confirming heartbeats and their responses.
 	nw.deliverAll()
 
 	if len(leader.readStates) != 1 {
@@ -74,18 +71,15 @@ func TestReadIndexNotReleasedAfterLeadershipLoss(t *testing.T) {
 	leader := nw.peers[1]
 	nw.deliverAll()
 
-	// Issue a read but DO NOT deliver the confirming heartbeats.
 	if err := leader.Step(Message{Type: MsgReadIndex, Context: []byte("stale")}); err != nil {
 		t.Fatalf("readindex: %v", err)
 	}
 	leader.drainMsgs() // drop the confirming heartbeats (partition)
 
-	// A higher-term leader emerges; the old leader steps down on contact.
 	leader.Step(Message{Type: MsgAppend, From: 2, To: 1, Term: leader.Term + 5, LogIndex: leader.raftLog.lastIndex(), LogTerm: leader.raftLog.lastTerm(), Commit: 0})
 	if leader.state == StateLeader {
 		t.Fatalf("old leader did not step down")
 	}
-	// It must never have released the read.
 	if len(leader.readStates) != 0 {
 		t.Fatalf("stale read released after leadership loss: %+v", leader.readStates)
 	}

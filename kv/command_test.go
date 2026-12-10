@@ -14,8 +14,6 @@ func TestEncodeDecodeRoundTrip(t *testing.T) {
 		{ClientID: 7, Seq: 43, Op: OpPut, Key: "", Value: nil},
 		{ClientID: 7, Seq: 44, Op: OpPut, Key: "empty-value", Value: []byte{}},
 		{ClientID: 2, Seq: 9, Op: OpDelete, Key: "gone"},
-		// nil Expect (create-if-absent) vs empty Expect (expect empty value)
-		// must survive the round trip distinctly.
 		{ClientID: 3, Seq: 1, Op: OpCAS, Key: "a", Value: []byte("v"), Expect: nil},
 		{ClientID: 3, Seq: 2, Op: OpCAS, Key: "a", Value: []byte("v"), Expect: []byte{}},
 		{ClientID: 3, Seq: 3, Op: OpCAS, Key: "a", Value: nil, Expect: []byte("old")},
@@ -30,7 +28,6 @@ func TestEncodeDecodeRoundTrip(t *testing.T) {
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("round trip mismatch:\n got %#v\nwant %#v", got, want)
 		}
-		// nil-vs-empty must be preserved exactly.
 		if (got.Value == nil) != (want.Value == nil) {
 			t.Errorf("Value nil-ness changed: got nil=%v want nil=%v", got.Value == nil, want.Value == nil)
 		}

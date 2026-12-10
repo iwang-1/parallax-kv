@@ -87,8 +87,6 @@ func run() error {
 	return srv.Run(ctx)
 }
 
-// parsePeerMap parses "id=host:port,id=host:port,..." into a map. IDs must be
-// positive and unique.
 func parsePeerMap(s string) (map[uint64]string, error) {
 	if strings.TrimSpace(s) == "" {
 		return nil, fmt.Errorf("empty map")

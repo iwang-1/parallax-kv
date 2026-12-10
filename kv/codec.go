@@ -5,8 +5,6 @@ import (
 	"fmt"
 )
 
-// Low-level binary codec helpers shared by the Command encoding and the StateMachine snapshot format.
-
 const (
 	flagAbsent  byte = 0
 	flagPresent byte = 1
@@ -20,15 +18,11 @@ func appendUint32(buf []byte, v uint32) []byte {
 	return binary.BigEndian.AppendUint32(buf, v)
 }
 
-// appendString encodes a length-prefixed string (no presence flag; keys are
-// always present).
 func appendString(buf []byte, s string) []byte {
 	buf = appendUint32(buf, uint32(len(s)))
 	return append(buf, s...)
 }
 
-// appendOptBytes encodes b with a presence flag distinguishing nil from
-// empty.
 func appendOptBytes(buf []byte, b []byte) []byte {
 	if b == nil {
 		return append(buf, flagAbsent)
@@ -38,8 +32,6 @@ func appendOptBytes(buf []byte, b []byte) []byte {
 	return append(buf, b...)
 }
 
-// decoder is a strict cursor over an encoded buffer. Every read checks
-// bounds and returns an error on truncation; decoding never panics.
 type decoder struct {
 	buf []byte
 	off int
@@ -95,8 +87,6 @@ func (d *decoder) string() (string, error) {
 	return string(b), nil
 }
 
-// optBytes reads a presence-flagged byte slice. The returned slice is a
-// copy, never aliasing the input buffer.
 func (d *decoder) optBytes() ([]byte, error) {
 	flag, err := d.byte()
 	if err != nil {
@@ -122,7 +112,6 @@ func (d *decoder) optBytes() ([]byte, error) {
 	}
 }
 
-// finish returns an error if any input remains unconsumed.
 func (d *decoder) finish() error {
 	if d.remaining() != 0 {
 		return fmt.Errorf("kv: %d trailing bytes after decoded value", d.remaining())

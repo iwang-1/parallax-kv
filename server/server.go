@@ -27,8 +27,7 @@ type Config struct {
 	// Peers maps every node ID in the cluster (including ID) to its
 	// peer-RPC listen address.
 	Peers map[uint64]string
-	// ClientAddrs maps node IDs to client-facing addresses, used for leader redirect hints. May be nil if
-	// redirects should carry only the leader ID.
+	// ClientAddrs maps node IDs to client-facing addresses, used for leader redirect hints.
 	ClientAddrs map[uint64]string
 	// DataDir is the WAL + snapshot directory.
 	DataDir string
@@ -44,11 +43,10 @@ type Config struct {
 	// UnsafeNoSync disables the per-Ready WAL fsync. unsafe: a crash can lose acknowledged writes.
 	UnsafeNoSync bool
 	// SnapshotEntries, when positive, snapshots the state machine once the applied index has advanced
-	// this many entries past the last snapshot, then deletes the WAL segments and old snapshot files the
-	// snapshot covers. Zero disables log compaction, and the log grows without bound.
+	// this many entries past the last snapshot, then deletes the WAL segments and old snapshot files
+	// the snapshot covers.
 	SnapshotEntries uint64
-	// WALSegmentBytes, when positive, overrides the 16 MiB WAL segment size. Compaction reclaims space a
-	// whole segment at a time, so smaller segments free disk sooner after each snapshot.
+	// WALSegmentBytes, when positive, overrides the 16 MiB WAL segment size.
 	WALSegmentBytes int64
 }
 
@@ -64,13 +62,11 @@ func (c *Config) withDefaults() {
 	}
 }
 
-// clientKey identifies a client command for waiter matching.
 type clientKey struct {
 	clientID uint64
 	seq      uint64
 }
 
-// opResult is the drive loop's answer to a client request.
 type opResult struct {
 	res       kv.Result
 	notLeader bool
@@ -84,7 +80,6 @@ const (
 	reqRead
 )
 
-// request is a client operation routed into the single-threaded drive loop.
 type request struct {
 	kind reqKind
 	cmd  kv.Command // reqPropose

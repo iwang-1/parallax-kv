@@ -23,8 +23,7 @@ type Operation struct {
 	Return   int64
 }
 
-// History accumulates operations as clients invoke and complete them. Not safe for concurrent use (the
-// simulator is single-goroutine; real-process tests must serialize externally).
+// History accumulates operations as clients invoke and complete them.
 type History struct {
 	ops     []Operation
 	pending map[int]Operation
@@ -57,8 +56,7 @@ func (h *History) Complete(id int, res kv.Result, at int64) {
 	h.ops = append(h.ops, op)
 }
 
-// Operations returns all completed operations, in the order they were
-// completed. Operations still pending (never completed) are not included.
+// Operations returns all completed operations, in the order they were completed.
 func (h *History) Operations() []Operation {
 	out := make([]Operation, len(h.ops))
 	copy(out, h.ops)
@@ -80,16 +78,12 @@ func (h *History) Pending() []Operation {
 	return out
 }
 
-// KeyState is the sequential model's state for a single key: whether it is present, its current value, and
-// its version.
 type keyState struct {
 	present bool
 	value   string
 	version uint64
 }
 
-// Outcome is the model's per-operation output. For a completed operation known is true and res is what the
-// client actually observed, which the model validates against the sequential spec.
 type outcome struct {
 	known bool
 	res   kv.Result
@@ -142,7 +136,6 @@ func kvNondeterministicModel() porcupine.NondeterministicModel {
 	}
 }
 
-// applyOp returns the state that results from cmd taking effect against st.
 func applyOp(st keyState, cmd kv.Command) keyState {
 	switch cmd.Op {
 	case kv.OpPut:
@@ -168,7 +161,6 @@ func casMatches(st keyState, cmd kv.Command) bool {
 	return st.present && st.value == string(cmd.Expect)
 }
 
-// StepKV returns the set of states admissible after cmd runs against st.
 func stepKV(st keyState, cmd kv.Command, out outcome) []interface{} {
 	if !out.known {
 		after := applyOp(st, cmd)
@@ -263,8 +255,6 @@ func Check(h *History) (porcupine.CheckResult, porcupine.LinearizationInfo) {
 	return porcupine.CheckOperationsVerbose(KVModel(), ops, checkTimeout)
 }
 
-// CheckTimeout bounds Porcupine's search so a pathological history cannot hang the run. Per-key
-// partitioning keeps realistic histories far under this; callers decide how to report the Unknown verdict returned on timeout.
 const checkTimeout = 20 * time.Second
 
 func describeCommand(c kv.Command) string {

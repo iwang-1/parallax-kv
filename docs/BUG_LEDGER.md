@@ -7,7 +7,7 @@ scenario, the observed symptom, the root cause, and the fix commit.
 **Rules of this ledger (the honesty contract):**
 
 1. Organic bugs only. A bug qualifies only if the harness caught it while
-   it was genuinely unnoticed — a mistake actually made, found by the
+   it was genuinely unnoticed - a mistake actually made, found by the
    machinery this repo exists to showcase. Bugs planted to make the
    harness look good do not qualify and will never appear here.
 2. Every entry must be reproducible: `REPLAY:` line with the exact seed
@@ -21,13 +21,13 @@ scenario, the observed symptom, the root cause, and the fix commit.
 
 ## Consensus bugs found: 0 (to date)
 
-Through the nemesis soak — seven scenarios (partition-leader,
+Through the nemesis soak - seven scenarios (partition-leader,
 partition-random-half, crash-leader-loop, 30pct-loss, dup+delay, mixed-chaos,
 snapshot-under-partition) across 200 fresh seeds, which alone completed
 2,914,245 client operations over 1,400 scenario runs, plus a fixed regression
-corpus — every run checked for the four per-step safety invariants (election
+corpus - every run checked for the four per-step safety invariants (election
 safety, log matching, leader completeness, applied-prefix agreement) and
-end-of-run Porcupine linearizability — the harness has found **zero genuine
+end-of-run Porcupine linearizability - the harness has found **zero genuine
 consensus bugs** in the Raft core. The counts come from
 `benchmarks/raw/soak_200.txt`; the interpreted report is
 [`CONSISTENCY_REPORT.md`](../CONSISTENCY_REPORT.md).
@@ -55,11 +55,11 @@ A safety checker that never fires proves nothing. Evidence that these do:
   `TestModelRejectsStaleRead` proves the Porcupine KV model returns
   `Illegal` on a hand-built stale read, so an `Ok` verdict on a real run is
   meaningful, not vacuous.
-- **The checker caught a real defect — in itself.** During S2c bring-up the
+- **The checker caught a real defect - in itself.** During S2c bring-up the
   election-safety check fired on every fault-injecting scenario (see the
   checker-precision note below). Investigation proved the fault was in the
   *checker*, not the core: it keyed election safety on a stale proxy for the
-  leader's term. That is exactly the discipline this ledger enforces — a
+  leader's term. That is exactly the discipline this ledger enforces - a
   fired invariant is investigated to root cause and attributed honestly to
   the component actually at fault, never silenced.
 
@@ -67,7 +67,7 @@ A safety checker that never fires proves nothing. Evidence that these do:
 
 ## Checker-precision notes (harness fixes, NOT consensus bugs)
 
-These are corrections to the *verification harness* — recorded for honesty
+These are corrections to the *verification harness* - recorded for honesty
 and to show the invariants were pressure-tested, but they are explicitly
 **not** Raft bugs and are kept separate from the (empty) consensus-bug list
 above.
@@ -79,7 +79,7 @@ above.
   mixed-chaos) reported `election safety violated: nodes X and Y both led
   term 1`.
 - **Why it was NOT a consensus bug**: two nodes reporting `StateLeader` at
-  *different* terms is normal Raft — during a partition the majority elects a
+  *different* terms is normal Raft - during a partition the majority elects a
   new leader at term T+1 while the isolated old leader still believes it
   leads term T until it learns otherwise. Election safety forbids two leaders
   at the *same* term, which never actually happened.

@@ -23,8 +23,6 @@ func countSegments(t *testing.T, dir string) int {
 	return n
 }
 
-// withSmallSegments shrinks maxSegmentSize for the duration of a test so a
-// handful of records force rotation.
 func withSmallSegments(t *testing.T, size int64) {
 	t.Helper()
 	orig := maxSegmentSize
@@ -76,8 +74,6 @@ func TestTornTailInEarlierSegmentDropsLaterSegments(t *testing.T) {
 		t.Skipf("need >=3 segments to test orphan drop, got %d", countSegments(t, dir))
 	}
 
-	// Corrupt the last byte of the first segment. Recovery must stop there and discard every later segment
-	// (they are orphaned by the crash), so only entries in the first segment survive.
 	seg := activeSegmentPathN(t, dir, 0)
 	data, err := os.ReadFile(seg)
 	if err != nil {
@@ -95,7 +91,6 @@ func TestTornTailInEarlierSegmentDropsLaterSegments(t *testing.T) {
 	if after >= before {
 		t.Fatalf("expected orphaned segments removed: before=%d after=%d", before, after)
 	}
-	// The log must still be a clean contiguous prefix and appendable.
 	li, _ := s2.LastIndex()
 	if err := s2.AppendEntries([]raft.Entry{mkEntry(li+1, 2, "next")}); err != nil {
 		t.Fatalf("append after orphan recovery: %v", err)
@@ -105,7 +100,6 @@ func TestTornTailInEarlierSegmentDropsLaterSegments(t *testing.T) {
 	}
 }
 
-// activeSegmentPathN returns the n-th (0-based, sorted) WAL segment in dir.
 func activeSegmentPathN(t *testing.T, dir string, n int) string {
 	t.Helper()
 	ents, err := os.ReadDir(dir)
@@ -121,6 +115,5 @@ func activeSegmentPathN(t *testing.T, dir string, n int) string {
 	if len(segs) <= n {
 		t.Fatalf("want segment %d, only %d present", n, len(segs))
 	}
-	// os.ReadDir already returns sorted names; zero-padded => numeric order.
 	return dir + string(os.PathSeparator) + segs[n]
 }

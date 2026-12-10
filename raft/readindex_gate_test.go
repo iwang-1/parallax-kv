@@ -110,8 +110,6 @@ func TestQueuedReadIndexReleaseReadyOrdersPersistenceBeforeHeartbeat(t *testing.
 	r := newUncommittedLeader(t)
 	n := &Node{r: r}
 
-	// Persist the current-term no-op before simulating a follower's
-	// acknowledgement, exactly as a real driver processes Ready.
 	initial := n.Ready()
 	if !initial.MustSync || len(initial.Entries) != 1 || initial.Entries[0].Term != r.Term {
 		t.Fatalf("initial Ready does not durably publish current-term no-op: %+v", initial)

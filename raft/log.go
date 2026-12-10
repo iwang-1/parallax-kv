@@ -2,16 +2,12 @@ package raft
 
 import "fmt"
 
-// Unstable holds log entries (and an optional incoming snapshot) that the core has produced or received but
-// that the driver has not yet persisted to LogStorage.
 type unstable struct {
 	snapshot *Snapshot
 	entries  []Entry
 	offset   uint64
 }
 
-// maybeFirstIndex returns the first index represented by the unstable
-// snapshot, if any.
 func (u *unstable) maybeFirstIndex() (uint64, bool) {
 	if u.snapshot != nil {
 		return u.snapshot.Metadata.Index + 1, true
@@ -19,8 +15,6 @@ func (u *unstable) maybeFirstIndex() (uint64, bool) {
 	return 0, false
 }
 
-// maybeLastIndex returns the last index held in unstable (from entries, or
-// from a lone snapshot), if anything is buffered.
 func (u *unstable) maybeLastIndex() (uint64, bool) {
 	if l := len(u.entries); l != 0 {
 		return u.offset + uint64(l) - 1, true
@@ -31,8 +25,6 @@ func (u *unstable) maybeLastIndex() (uint64, bool) {
 	return 0, false
 }
 
-// maybeTerm returns the term of the entry at index i if it is held in
-// unstable (or is the snapshot's covered index).
 func (u *unstable) maybeTerm(i uint64) (uint64, bool) {
 	if i < u.offset {
 		if u.snapshot != nil && u.snapshot.Metadata.Index == i {
@@ -50,7 +42,6 @@ func (u *unstable) maybeTerm(i uint64) (uint64, bool) {
 	return u.entries[i-u.offset].Term, true
 }
 
-// StableTo drops entries through index i (with matching term t) now that the driver has persisted them.
 func (u *unstable) stableTo(i, t uint64) {
 	gt, ok := u.maybeTerm(i)
 	if !ok || gt != t || i < u.offset {
@@ -60,14 +51,12 @@ func (u *unstable) stableTo(i, t uint64) {
 	u.offset = i + 1
 }
 
-// stableSnapTo drops the buffered snapshot once the driver has persisted it.
 func (u *unstable) stableSnapTo(i uint64) {
 	if u.snapshot != nil && u.snapshot.Metadata.Index == i {
 		u.snapshot = nil
 	}
 }
 
-// restore resets unstable to sit atop a freshly received snapshot.
 func (u *unstable) restore(s Snapshot) {
 	u.offset = s.Metadata.Index + 1
 	u.entries = nil
@@ -75,8 +64,6 @@ func (u *unstable) restore(s Snapshot) {
 	u.snapshot = &snap
 }
 
-// truncateAppend splices ents onto the unstable log, truncating any
-// conflicting suffix. ents must be index-contiguous.
 func (u *unstable) truncateAppend(ents []Entry) {
 	if len(ents) == 0 {
 		return
@@ -97,8 +84,6 @@ func (u *unstable) truncateAppend(ents []Entry) {
 	}
 }
 
-// RaftLog is the core's logical view of the replicated log: the durable prefix in storage, plus the
-// unstable tail, plus the committed and applied watermarks.
 type raftLog struct {
 	storage   LogStorage
 	unstable  unstable
@@ -106,8 +91,6 @@ type raftLog struct {
 	applied   uint64
 }
 
-// newLog builds a raftLog over storage, recovering the committed/applied
-// watermarks from the persisted first index.
 func newLog(storage LogStorage) (*raftLog, error) {
 	first, err := storage.FirstIndex()
 	if err != nil {
@@ -156,8 +139,6 @@ func (l *raftLog) lastTerm() uint64 {
 	return t
 }
 
-// term returns the term of the entry at index i, or ErrCompacted /
-// ErrUnavailable when i is outside the available range.
 func (l *raftLog) term(i uint64) (uint64, error) {
 	dummy := l.firstIndex() - 1
 	if i < dummy || i > l.lastIndex() {
@@ -176,7 +157,6 @@ func (l *raftLog) term(i uint64) (uint64, error) {
 	panic(err)
 }
 
-// matchTerm reports whether the entry at index i has term t.
 func (l *raftLog) matchTerm(i, t uint64) bool {
 	gt, err := l.term(i)
 	if err != nil {
@@ -185,8 +165,6 @@ func (l *raftLog) matchTerm(i, t uint64) bool {
 	return gt == t
 }
 
-// append adds new entries to the unstable log and returns the new last index.
-// Entries are stamped by the caller with contiguous indices.
 func (l *raftLog) append(ents ...Entry) uint64 {
 	if len(ents) == 0 {
 		return l.lastIndex()
@@ -195,8 +173,6 @@ func (l *raftLog) append(ents ...Entry) uint64 {
 	return l.lastIndex()
 }
 
-// FindConflict returns the index of the first entry in ents whose term does not match this log (or that
-// extends past it), or 0 if there is no conflict and no new entries.
 func (l *raftLog) findConflict(ents []Entry) uint64 {
 	for _, e := range ents {
 		if !l.matchTerm(e.Index, e.Term) {
@@ -206,7 +182,6 @@ func (l *raftLog) findConflict(ents []Entry) uint64 {
 	return 0
 }
 
-// MaybeAppend attempts to splice an AppendEntries payload. index/logTerm are the entry preceding ents.
 func (l *raftLog) maybeAppend(index, logTerm, committed uint64, ents []Entry) (uint64, bool) {
 	if !l.matchTerm(index, logTerm) {
 		return 0, false
@@ -248,8 +223,6 @@ func (l *raftLog) appliedTo(i uint64) {
 func (l *raftLog) stableTo(i, t uint64)  { l.unstable.stableTo(i, t) }
 func (l *raftLog) stableSnapTo(i uint64) { l.unstable.stableSnapTo(i) }
 
-// restore resets the log to sit atop a received snapshot, buffering it in
-// unstable for the driver to persist and advancing the watermarks.
 func (l *raftLog) restore(s Snapshot) {
 	l.committed = s.Metadata.Index
 	if l.applied < s.Metadata.Index {
@@ -258,8 +231,6 @@ func (l *raftLog) restore(s Snapshot) {
 	l.unstable.restore(s)
 }
 
-// Slice returns entries in [lo, hi), drawing from unstable and storage as needed. It panics on
-// out-of-bounds requests (a core bug), returning ErrCompacted only when the range dips below the first available index.
 func (l *raftLog) slice(lo, hi uint64) ([]Entry, error) {
 	if lo >= hi {
 		return nil, nil
@@ -291,8 +262,6 @@ func (l *raftLog) slice(lo, hi uint64) ([]Entry, error) {
 	return ents, nil
 }
 
-// nextCommittedEnts returns committed-but-unapplied entries in
-// (applied, committed], for the driver to apply.
 func (l *raftLog) nextCommittedEnts() []Entry {
 	lo := l.applied + 1
 	hi := l.committed + 1
@@ -313,20 +282,15 @@ func (l *raftLog) nextCommittedEnts() []Entry {
 	return ents
 }
 
-// hasNextCommittedEnts reports whether there are entries to apply.
 func (l *raftLog) hasNextCommittedEnts() bool {
 	lo := max(l.applied+1, l.firstIndex())
 	return l.committed+1 > lo
 }
 
-// isUpToDate reports whether a log ending at (lasti, term) is at least as
-// up-to-date as this log — the RequestVote up-to-date test.
 func (l *raftLog) isUpToDate(lasti, term uint64) bool {
 	return term > l.lastTerm() || (term == l.lastTerm() && lasti >= l.lastIndex())
 }
 
-// MaybeCommit advances the commit index to maxIndex if that entry is from term (the Figure-8 current-term
-// restriction is enforced by the caller passing its current term).
 func (l *raftLog) maybeCommit(maxIndex, term uint64) bool {
 	if maxIndex > l.committed {
 		if t, _ := l.term(maxIndex); t == term {

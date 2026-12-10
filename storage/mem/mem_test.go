@@ -52,7 +52,6 @@ func TestAppendAndRead(t *testing.T) {
 func TestAppendTruncatesConflict(t *testing.T) {
 	s := New()
 	s.AppendEntries(ents([2]uint64{1, 1}, [2]uint64{2, 1}, [2]uint64{3, 1}))
-	// Overwrite from index 2 with a higher-term suffix.
 	if err := s.AppendEntries(ents([2]uint64{2, 2}, [2]uint64{3, 2})); err != nil {
 		t.Fatal(err)
 	}
@@ -88,18 +87,15 @@ func TestSnapshotAndCompact(t *testing.T) {
 	if _, err := s.Entries(2, 3); !errors.Is(err, raft.ErrCompacted) {
 		t.Fatalf("Entries into snapshot err = %v, want ErrCompacted", err)
 	}
-	// Term at the snapshot boundary is served from metadata.
 	if tm, _ := s.Term(2); tm != 1 {
 		t.Fatalf("Term(2) = %d, want 1", tm)
 	}
 	if tm, _ := s.Term(4); tm != 2 {
 		t.Fatalf("Term(4) = %d, want 2", tm)
 	}
-	// Stale snapshot rejected.
 	if err := s.ApplySnapshot(snap); !errors.Is(err, raft.ErrCompacted) {
 		t.Fatalf("stale ApplySnapshot err = %v, want ErrCompacted", err)
 	}
-	// Compact within the log.
 	if err := s.Compact(3); err != nil {
 		t.Fatal(err)
 	}

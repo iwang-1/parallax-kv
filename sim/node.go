@@ -8,7 +8,6 @@ import (
 	"github.com/iwang-1/parallax-kv/storage/mem"
 )
 
-// RaftNode is the slice of *raft.Node the simulator drives.
 type raftNode interface {
 	Tick()
 	Step(m raft.Message) error
@@ -21,12 +20,8 @@ type raftNode interface {
 	Term() uint64
 }
 
-// nodeFactory constructs a node from its raft.Config and durable storage.
-// The default wraps raft.NewNode; tests inject a mock.
 type nodeFactory func(cfg raft.Config, storage raft.LogStorage) (raftNode, error)
 
-// StorageFactory constructs the durable storage for a node. The object it returns must survive
-// Crash/Restart (that is what models power-loss durability), so the simulator creates it once per node and never on restart.
 type storageFactory func(id uint64) raft.LogStorage
 
 func defaultNodeFactory(cfg raft.Config, storage raft.LogStorage) (raftNode, error) {
@@ -35,8 +30,6 @@ func defaultNodeFactory(cfg raft.Config, storage raft.LogStorage) (raftNode, err
 
 func defaultStorageFactory(id uint64) raft.LogStorage { return mem.New() }
 
-// CommittedRec records what became durably committed when HardState.Commit advanced. Snapshot-covered
-// entries may lack an individual term or digest, but their indexes still matter to leader completeness.
 type committedRec struct {
 	index      uint64
 	term       uint64
@@ -46,7 +39,6 @@ type committedRec struct {
 	dataKnown  bool
 }
 
-// TrackedStorage wraps the simulator's durable storage.
 type trackedStorage struct {
 	raft.LogStorage
 
@@ -100,7 +92,6 @@ func (s *trackedStorage) SetHardState(hs raft.HardState) error {
 
 func (s *trackedStorage) recordCommitAdvance(commit, commitTerm uint64) error {
 	if commit <= s.durableCommit {
-		// ApplySnapshot runs before SetHardState in a Ready batch.
 		var enriched []committedRec
 		for i := range s.committed {
 			if s.committed[i].index <= commit && s.committed[i].commitTerm == 0 && commitTerm != 0 {
@@ -151,8 +142,6 @@ func storageCommitted(storage raft.LogStorage) []committedRec {
 	return nil
 }
 
-// AppliedRec is a compact record of one entry applied by a node, kept so the applied-prefix invariant can
-// compare nodes without inspecting their internal logs.
 type appliedRec struct {
 	index uint64
 	term  uint64
@@ -161,7 +150,6 @@ type appliedRec struct {
 	digest uint64
 }
 
-// NodeState is the simulator's per-node bookkeeping.
 type nodeState struct {
 	id      uint64
 	storage raft.LogStorage
@@ -180,8 +168,6 @@ type nodeState struct {
 	crashed bool
 }
 
-// Fnv64 is a small deterministic content digest (fnv-1a) used for the applied-entry records. It avoids
-// pulling entry payloads into the invariant checker while still detecting content divergence.
 func fnv64(b []byte) uint64 {
 	const (
 		offset uint64 = 14695981039346656037

@@ -12,8 +12,6 @@ import (
 	"github.com/iwang-1/parallax-kv/proto/kvpb"
 )
 
-// electingServer answers "not leader, leader unknown" until `until` has passed, then serves, which is
-// what a cluster looks like while it re-elects after the leader is deposed.
 type electingServer struct {
 	kvpb.UnimplementedKVServiceServer
 	until time.Time
@@ -49,7 +47,6 @@ func startElecting(t *testing.T, electing time.Duration) (*electingServer, *Clie
 	kvpb.RegisterKVServiceServer(srv, es)
 	go srv.Serve(lis)
 	t.Cleanup(srv.Stop)
-	// Three entries, as in a 3-node cluster, so the client gets its usual 12 attempts.
 	a := lis.Addr().String()
 	c, err := Dial([]string{a, a, a})
 	if err != nil {

@@ -8,8 +8,6 @@ import (
 	"strings"
 )
 
-// snapshotsKept is how many of the newest snapshot files CompactWAL leaves on disk. loadLatestSnapshot falls
-// back to an older file when the newest is unreadable, so one older snapshot is kept alongside it.
 const snapshotsKept = 2
 
 // CompactWAL deletes WAL segments and snapshot files that the current snapshot makes unnecessary, and
@@ -88,7 +86,6 @@ func (s *Storage) CompactWAL() (segmentsRemoved, snapshotsRemoved int, err error
 	return len(doomed), len(oldSnaps), nil
 }
 
-// listSnapshotFiles returns snapshot file names, oldest first.
 func (s *Storage) listSnapshotFiles() ([]string, error) {
 	ents, err := os.ReadDir(s.dir)
 	if err != nil {
@@ -105,7 +102,6 @@ func (s *Storage) listSnapshotFiles() ([]string, error) {
 	return names, nil
 }
 
-// noteSegmentEntry records that segment seq holds an entry record at index.
 func (s *Storage) noteSegmentEntry(seq, index uint64) {
 	if s.segMaxIndex == nil {
 		s.segMaxIndex = make(map[uint64]uint64)

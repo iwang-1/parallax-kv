@@ -8,19 +8,12 @@ import (
 	"github.com/iwang-1/parallax-kv/raft"
 )
 
-// WAL record framing. Each record on disk is a frame: [payloadLen uint32][crc32c uint32][payload
-// ...payloadLen bytes] payloadLen and crc32c are big-endian. crc32c is the Castagnoli CRC of the payload bytes only.
-
 const frameHeaderSize = 8 // payloadLen (4) + crc32c (4)
 
-// SanityMaxPayload bounds a single record's payload so a corrupt length field cannot make recovery attempt
-// a giant allocation; it is far larger than any legitimate record.
 const sanityMaxPayload = 64 << 20 // 64 MiB
 
-// castagnoli is the CRC table shared by all framing operations.
 var castagnoli = crc32.MakeTable(crc32.Castagnoli)
 
-// recType tags a WAL record.
 type recType byte
 
 const (
@@ -29,12 +22,8 @@ const (
 	recTruncateSuffix recType = 3 // discard entries above an index
 )
 
-// errTornFrame signals that a frame is incomplete or corrupt and marks the
-// logical end of the log during recovery.
 var errTornFrame = errors.New("disk: torn or corrupt frame")
 
-// encodeEntry serializes a log entry into a record payload (type tag +
-// body). Body layout: term(8) index(8) etype(1) dataLen(4) data.
 func encodeEntry(e raft.Entry) []byte {
 	buf := make([]byte, 1+8+8+1+4+len(e.Data))
 	buf[0] = byte(recEntry)
@@ -46,7 +35,6 @@ func encodeEntry(e raft.Entry) []byte {
 	return buf
 }
 
-// decodeEntry parses an entry record body (payload without the type tag).
 func decodeEntry(body []byte) (raft.Entry, error) {
 	if len(body) < 8+8+1+4 {
 		return raft.Entry{}, errTornFrame
@@ -66,8 +54,6 @@ func decodeEntry(body []byte) (raft.Entry, error) {
 	return e, nil
 }
 
-// encodeHardState serializes a hard state into a record payload.
-// Body layout: term(8) vote(8) commit(8).
 func encodeHardState(st raft.HardState) []byte {
 	buf := make([]byte, 1+8+8+8)
 	buf[0] = byte(recHardState)
@@ -77,7 +63,6 @@ func encodeHardState(st raft.HardState) []byte {
 	return buf
 }
 
-// decodeHardState parses a hard-state record body.
 func decodeHardState(body []byte) (raft.HardState, error) {
 	if len(body) != 8+8+8 {
 		return raft.HardState{}, errTornFrame
@@ -89,8 +74,6 @@ func decodeHardState(body []byte) (raft.HardState, error) {
 	}, nil
 }
 
-// encodeTruncateSuffix serializes the snapshot boundary that owns the
-// truncation.
 func encodeTruncateSuffix(meta raft.SnapshotMetadata) []byte {
 	buf := make([]byte, 1+8+8)
 	buf[0] = byte(recTruncateSuffix)
@@ -99,7 +82,6 @@ func encodeTruncateSuffix(meta raft.SnapshotMetadata) []byte {
 	return buf
 }
 
-// decodeTruncateSuffix parses a suffix-truncation record body.
 func decodeTruncateSuffix(body []byte) (raft.SnapshotMetadata, error) {
 	if len(body) != 8+8 {
 		return raft.SnapshotMetadata{}, errTornFrame
@@ -110,8 +92,6 @@ func decodeTruncateSuffix(body []byte) (raft.SnapshotMetadata, error) {
 	}, nil
 }
 
-// appendFrame appends a framed record (header + payload) to dst and returns
-// the grown slice.
 func appendFrame(dst, payload []byte) []byte {
 	var hdr [frameHeaderSize]byte
 	binary.BigEndian.PutUint32(hdr[0:4], uint32(len(payload)))
@@ -121,7 +101,6 @@ func appendFrame(dst, payload []byte) []byte {
 	return dst
 }
 
-// ReadFrame reads one frame starting at buf[off]. It returns the payload and the number of bytes consumed.
 func readFrame(buf []byte, off int) (payload []byte, n int, err error) {
 	if off+frameHeaderSize > len(buf) {
 		return nil, 0, errTornFrame

@@ -5,8 +5,6 @@ import (
 	"github.com/iwang-1/parallax-kv/raft"
 )
 
-// ToProto converts a native raft.Message to its wire form. The wire enum values are defined to track the
-// raft.MessageType constants one-for-one, so the conversion is a direct cast.
 func toProto(m raft.Message) *raftpb.Message {
 	pm := &raftpb.Message{
 		Type:       raftpb.MessageType(m.Type),
@@ -46,7 +44,6 @@ func toProtoEntry(e raft.Entry) *raftpb.Entry {
 	}
 }
 
-// fromProto converts a wire message back to the native raft.Message.
 func fromProto(pm *raftpb.Message) raft.Message {
 	m := raft.Message{
 		Type:       raft.MessageType(pm.GetType()),

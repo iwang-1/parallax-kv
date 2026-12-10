@@ -25,7 +25,6 @@ func countSnapshotFiles(t *testing.T, dir string) int {
 	return n
 }
 
-// appendSynced appends entries lo..hi (term 1), one Sync per entry.
 func appendSynced(t *testing.T, s *Storage, lo, hi uint64) {
 	t.Helper()
 	for i := lo; i <= hi; i++ {
@@ -38,7 +37,6 @@ func appendSynced(t *testing.T, s *Storage, lo, hi uint64) {
 	}
 }
 
-// compactAt snapshots at index (term 1, as a state machine would after applying it) and compacts the WAL.
 func compactAt(t *testing.T, s *Storage, index uint64) (int, int) {
 	t.Helper()
 	snap := raft.Snapshot{
@@ -101,8 +99,6 @@ func TestCompactWALRemovesCoveredSegmentsAndRecovers(t *testing.T) {
 		t.Fatalf("LastIndex = %d, want 45", li)
 	}
 	assertEntries(t, s2, 31, 45)
-	// The hard state was written once, before every entry, so its only original copy was in the first
-	// segment, which compaction deleted.
 	hs, _ := s2.HardState()
 	if hs != (raft.HardState{Term: 7, Vote: 2, Commit: 1}) {
 		t.Fatalf("hard state after compaction = %+v", hs)
@@ -128,8 +124,6 @@ func TestCompactWALSkipsWhileSnapshotNeedsTruncationMarker(t *testing.T) {
 	dir := t.TempDir()
 	s := mustOpen(t, dir)
 	appendSynced(t, s, 1, 30)
-	// A leader's snapshot whose term conflicts with the local entry at its index: it relies on the WAL
-	// truncation marker, so no segment may be deleted while it is the newest snapshot.
 	snap := raft.Snapshot{Metadata: raft.SnapshotMetadata{Index: 20, Term: 9}, Data: []byte("x")}
 	if err := s.ApplySnapshot(snap); err != nil {
 		t.Fatal(err)

@@ -5,7 +5,6 @@ import "sort"
 // None is the sentinel node ID meaning "no node" (no leader, no vote).
 const None uint64 = 0
 
-// Raft is the internal consensus state machine. Node is a thin facade over it.
 type raft struct {
 	cfg Config
 
@@ -84,16 +83,12 @@ func newRaft(cfg Config, storage LogStorage) (*raft, error) {
 	return r, nil
 }
 
-// quorum is the number of nodes forming a majority.
 func (r *raft) quorum() int { return len(r.peers)/2 + 1 }
 
-// hardState snapshots the durable state.
 func (r *raft) hardState() HardState {
 	return HardState{Term: r.Term, Vote: r.Vote, Commit: r.raftLog.committed}
 }
 
-// Send stamps the message with the sender ID and current term (except for PreVote messages, whose term is
-// set explicitly by the caller) and queues it for the next Ready.
 func (r *raft) send(m Message) {
 	m.From = r.id
 	// Requests and responses that carry a term always use the node's term,
@@ -109,8 +104,6 @@ func (r *raft) send(m Message) {
 	r.msgs = append(r.msgs, m)
 }
 
-// reset re-initializes per-term volatile state on a term change or role
-// transition and re-draws the randomized election timeout.
 func (r *raft) reset(term uint64) {
 	if r.Term != term {
 		r.Term = term
@@ -138,21 +131,15 @@ func (r *raft) resetRandomizedElectionTimeout() {
 	r.randomizedElectionTimeout = r.cfg.ElectionTicks + r.cfg.Rand.Intn(r.cfg.ElectionTicks)
 }
 
-// pastElectionTimeout reports whether the (randomized) election timeout has
-// elapsed for a follower or candidate.
 func (r *raft) pastElectionTimeout() bool {
 	return r.electionElapsed >= r.randomizedElectionTimeout
 }
 
-// promotable reports whether this node is a voting member and so may start an
-// election.
 func (r *raft) promotable() bool {
 	_, ok := r.prs[r.id]
 	return ok
 }
 
-// appendEntry stamps es with the current term and contiguous indices, adds
-// them to the log, and advances the leader's own progress.
 func (r *raft) appendEntry(es ...Entry) {
 	li := r.raftLog.lastIndex()
 	for i := range es {
@@ -164,8 +151,6 @@ func (r *raft) appendEntry(es ...Entry) {
 	r.maybeCommit()
 }
 
-// maybeCommit recomputes the commit index from the median matched index and
-// applies the Figure-8 current-term restriction.
 func (r *raft) maybeCommit() bool {
 	matches := make([]uint64, 0, len(r.peers))
 	for _, id := range r.peers {
@@ -192,8 +177,7 @@ func (r *raft) becomePreCandidate() {
 	if r.state == StateLeader {
 		panic("raft: invalid transition leader -> pre-candidate")
 	}
-	// PreCandidate does not increment Term or reset Vote; it only campaigns
-	// at Term+1 hypothetically. Reset the timer and vote tally.
+	// PreCandidate does not increment Term or reset Vote; it only campaigns at Term+1 hypothetically.
 	r.state = StatePreCandidate
 	r.votes = make(map[uint64]bool)
 	r.lead = None
@@ -222,7 +206,6 @@ func (r *raft) becomeLeader() {
 	r.appendEntry(Entry{Type: EntryNoop})
 }
 
-// tick advances the logical clock by one tick.
 func (r *raft) tick() {
 	switch r.state {
 	case StateLeader:
@@ -248,7 +231,6 @@ func (r *raft) tickHeartbeat() {
 	}
 }
 
-// campaign starts an election, using PreVote first when enabled.
 func (r *raft) campaign() {
 	if r.cfg.PreVote {
 		r.becomePreCandidate()
@@ -259,8 +241,6 @@ func (r *raft) campaign() {
 	}
 }
 
-// solicitVotes votes for itself and sends vote requests to peers. voteTerm is
-// the term the (pre)candidate campaigns at.
 func (r *raft) solicitVotes(t MessageType, voteTerm uint64) {
 	// Vote for itself; a single-node cluster wins immediately.
 	r.recordVote(r.id, true)
@@ -289,7 +269,6 @@ func (r *raft) solicitVotes(t MessageType, voteTerm uint64) {
 	}
 }
 
-// recordVote records a ballot from id and returns (granted, firstTime).
 func (r *raft) recordVote(id uint64, granted bool) (bool, bool) {
 	if _, ok := r.votes[id]; !ok {
 		r.votes[id] = granted

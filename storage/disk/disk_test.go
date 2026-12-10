@@ -65,7 +65,7 @@ func TestOpenEmpty(t *testing.T) {
 }
 
 // TestDisableSyncStillWritesRecords covers the unsafe benchmark mode: with the fsync disabled, Sync must
-// still write the buffered records to the segment (so a graceful reopen recovers them) — it only skips the.
+// still write the buffered records to the segment (so a graceful reopen recovers them) - it only skips the.
 func TestDisableSyncStillWritesRecords(t *testing.T) {
 	dir := t.TempDir()
 	s := mustOpen(t, dir)
@@ -81,8 +81,6 @@ func TestDisableSyncStillWritesRecords(t *testing.T) {
 	}
 	s.Close()
 
-	// A graceful close flushes the file; the records are in the segment even
-	// though no fsync was issued, so a reopen recovers them.
 	s2 := mustOpen(t, dir)
 	defer s2.Close()
 	if li, _ := s2.LastIndex(); li != 2 {
@@ -109,7 +107,6 @@ func TestAppendSyncReopen(t *testing.T) {
 	}
 	s.Close()
 
-	// Reopen: durable state must survive.
 	s2 := mustOpen(t, dir)
 	defer s2.Close()
 	if hs, _ := s2.HardState(); hs != (raft.HardState{Term: 3, Vote: 1, Commit: 2}) {
@@ -133,7 +130,6 @@ func TestUnsyncedWritesLostOnCrash(t *testing.T) {
 	s := mustOpen(t, dir)
 	s.AppendEntries([]raft.Entry{mkEntry(1, 1, "a")})
 	s.Sync()
-	// Buffer more, but do NOT Sync — simulate a crash by abandoning s.
 	s.AppendEntries([]raft.Entry{mkEntry(2, 1, "b")})
 	s.Close()
 
@@ -149,7 +145,6 @@ func TestTruncationOnReplay(t *testing.T) {
 	s := mustOpen(t, dir)
 	s.AppendEntries([]raft.Entry{mkEntry(1, 1, "a"), mkEntry(2, 1, "b"), mkEntry(3, 1, "c")})
 	s.Sync()
-	// Overwrite suffix from index 2 with a higher term (a conflicting append).
 	s.AppendEntries([]raft.Entry{mkEntry(2, 2, "B"), mkEntry(3, 2, "C")})
 	s.Sync()
 	s.Close()
@@ -166,8 +161,6 @@ func TestTruncationOnReplay(t *testing.T) {
 	}
 }
 
-// activeSegmentPath returns the single WAL segment in dir (tests write few
-// enough records to stay in one segment).
 func activeSegmentPath(t *testing.T, dir string) string {
 	t.Helper()
 	ents, err := os.ReadDir(dir)
@@ -194,13 +187,11 @@ func TestTornTailPartialRecord(t *testing.T) {
 	s.Sync()
 	s.Close()
 
-	// Append garbage bytes (a torn frame from a mid-write crash) to the tail.
 	seg := activeSegmentPath(t, dir)
 	f, err := os.OpenFile(seg, os.O_WRONLY|os.O_APPEND, 0o644)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Frame header claiming a large payload, but only a few bytes follow.
 	f.Write([]byte{0x00, 0x00, 0x10, 0x00, 0xDE, 0xAD, 0xBE, 0xEF, 0x01, 0x02})
 	f.Close()
 
@@ -209,7 +200,6 @@ func TestTornTailPartialRecord(t *testing.T) {
 	if li, _ := s2.LastIndex(); li != 2 {
 		t.Fatalf("LastIndex = %d, want 2 (torn tail must be truncated)", li)
 	}
-	// After truncation the segment must be appendable and durable again.
 	if err := s2.AppendEntries([]raft.Entry{mkEntry(3, 1, "c")}); err != nil {
 		t.Fatal(err)
 	}
@@ -231,8 +221,6 @@ func TestTornTailCorruptCRC(t *testing.T) {
 	s.Sync()
 	s.Close()
 
-	// Flip the final byte of the last record: its CRC now fails, so recovery
-	// must treat it as a torn tail and drop only that record.
 	seg := activeSegmentPath(t, dir)
 	data, err := os.ReadFile(seg)
 	if err != nil {
@@ -276,7 +264,6 @@ func TestSnapshotAtomicRoundTrip(t *testing.T) {
 	if fi, _ := s2.FirstIndex(); fi != 3 {
 		t.Fatalf("after reopen FirstIndex = %d, want 3", fi)
 	}
-	// Entries beyond the snapshot survive replay.
 	if tm, _ := s2.Term(4); tm != 2 {
 		t.Fatalf("Term(4) = %d, want 2", tm)
 	}
@@ -425,7 +412,6 @@ func TestSnapshotMismatchCrashBetweenSnapshotAndWALDoesNotResurrect(t *testing.T
 		t.Fatal(err)
 	}
 
-	// Recovery durably completes the missing marker before returning.
 	reopened := mustOpen(t, dir)
 	defer reopened.Close()
 	requireSnapshotBoundaryOnly(t, reopened, 2)
@@ -563,8 +549,6 @@ func TestTornSnapshotFallsBack(t *testing.T) {
 	}
 	s.Close()
 
-	// Corrupt the newest snapshot file; recovery must fall back to the older
-	// intact snapshot rather than losing the base entirely.
 	newest := filepath.Join(dir, snapshotName(4))
 	data, err := os.ReadFile(newest)
 	if err != nil {

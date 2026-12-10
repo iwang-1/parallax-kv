@@ -1,15 +1,11 @@
 package raft
 
-// ReadIndexStatus tracks one in-flight ReadIndex request: the commit index recorded when the request was
-// made, the originating request message, and the set of peers that have confirmed leadership by.
 type readIndexStatus struct {
 	index uint64
 	req   Message
 	acks  map[uint64]bool
 }
 
-// ReadOnly serializes ReadIndex requests. Because a heartbeat quorum confirmation for a later request also
-// confirms all earlier ones, requests are held in fifo order and released as a batch.
 type readOnly struct {
 	pendingReadIndex map[string]*readIndexStatus
 	readIndexQueue   []string
@@ -19,8 +15,6 @@ func newReadOnly() *readOnly {
 	return &readOnly{pendingReadIndex: make(map[string]*readIndexStatus)}
 }
 
-// addRequest records a new ReadIndex request at commit index idx. Duplicate
-// contexts are ignored.
 func (ro *readOnly) addRequest(idx uint64, m Message) {
 	s := string(m.Context)
 	if _, ok := ro.pendingReadIndex[s]; ok {
@@ -30,8 +24,6 @@ func (ro *readOnly) addRequest(idx uint64, m Message) {
 	ro.readIndexQueue = append(ro.readIndexQueue, s)
 }
 
-// recvAck records that id acknowledged the heartbeat carrying context and
-// returns the number of acks now recorded for it.
 func (ro *readOnly) recvAck(id uint64, context []byte) int {
 	rs, ok := ro.pendingReadIndex[string(context)]
 	if !ok {
@@ -41,8 +33,6 @@ func (ro *readOnly) recvAck(id uint64, context []byte) int {
 	return len(rs.acks)
 }
 
-// advance releases every request up to and including the one identified by
-// context (the newest confirmed request), returning them in FIFO order.
 func (ro *readOnly) advance(context []byte) []*readIndexStatus {
 	target := string(context)
 	var rss []*readIndexStatus
@@ -70,8 +60,6 @@ func (ro *readOnly) advance(context []byte) []*readIndexStatus {
 	return rss
 }
 
-// lastPendingRequestCtx returns the context of the most recent request, which
-// is the token broadcast in heartbeats for confirmation.
 func (ro *readOnly) lastPendingRequestCtx() []byte {
 	if len(ro.readIndexQueue) == 0 {
 		return nil

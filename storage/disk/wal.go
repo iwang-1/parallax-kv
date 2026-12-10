@@ -47,15 +47,13 @@ func Open(dir string) (*Storage, error) {
 		}
 	}
 
-	// A mismatch snapshot is durable before its WAL truncation marker. If a
-	// crash interrupted that ordering, no replayed pre-marker suffix is valid.
+	// A mismatch snapshot is durable before its WAL truncation marker.
 	repairSnapshotTruncation := s.snapshotTruncationPending
 	if repairSnapshotTruncation {
 		s.entries = nil
 	}
 
-	// Open (or create) the active segment for appending. Recovery may have found a torn tail and rewritten a
-	// segment; either way we append to the highest-numbered segment, creating the first one if the dir was empty.
+	// Open (or create) the active segment for appending.
 	if err := s.openActiveSegment(segs); err != nil {
 		return nil, err
 	}
@@ -70,7 +68,6 @@ func Open(dir string) (*Storage, error) {
 	return s, nil
 }
 
-// removeSegments deletes orphaned WAL segments left after a torn tail.
 func (s *Storage) removeSegments(names []string) error {
 	for _, name := range names {
 		if err := os.Remove(filepath.Join(s.dir, name)); err != nil {
@@ -83,7 +80,6 @@ func (s *Storage) removeSegments(names []string) error {
 	return nil
 }
 
-// listSegments returns WAL segment file names sorted by sequence number.
 func (s *Storage) listSegments() ([]string, error) {
 	ents, err := os.ReadDir(s.dir)
 	if err != nil {
@@ -103,7 +99,6 @@ func (s *Storage) listSegments() ([]string, error) {
 	return segs, nil
 }
 
-// ReplaySegment applies every intact record in a segment to the in-memory mirror.
 func (s *Storage) replaySegment(name string) (torn bool, err error) {
 	path := filepath.Join(s.dir, name)
 	data, err := os.ReadFile(path)
@@ -127,7 +122,6 @@ func (s *Storage) replaySegment(name string) (torn bool, err error) {
 	return false, nil
 }
 
-// applyRecord updates the in-memory mirror from one decoded record payload.
 func (s *Storage) applyRecord(payload []byte) error {
 	if len(payload) == 0 {
 		return errTornFrame
@@ -162,8 +156,6 @@ func (s *Storage) applyRecord(payload []byte) error {
 	}
 }
 
-// applyEntryRecord installs a replayed entry at its index, truncating any
-// conflicting suffix (log truncation is implicit in the redo stream).
 func (s *Storage) applyEntryRecord(e raft.Entry) error {
 	s.noteSegmentEntry(s.replaySeq, e.Index)
 	off := s.offset()
@@ -180,8 +172,6 @@ func (s *Storage) applyEntryRecord(e raft.Entry) error {
 	return nil
 }
 
-// truncateSuffix discards replayed entries above index. Records after the
-// truncation marker can append a replacement suffix normally.
 func (s *Storage) truncateSuffix(index uint64) {
 	off := s.offset()
 	if index <= off {
@@ -194,8 +184,6 @@ func (s *Storage) truncateSuffix(index uint64) {
 	}
 }
 
-// truncateSegment truncates path to size bytes and fsyncs it, discarding a
-// torn tail so a subsequent append starts from a clean boundary.
 func (s *Storage) truncateSegment(path string, size int64) error {
 	f, err := os.OpenFile(path, os.O_RDWR, 0o644)
 	if err != nil {
@@ -211,8 +199,6 @@ func (s *Storage) truncateSegment(path string, size int64) error {
 	return nil
 }
 
-// openActiveSegment opens the highest-numbered existing segment for appending,
-// or creates the first segment if none exist.
 func (s *Storage) openActiveSegment(segs []string) error {
 	if len(segs) == 0 {
 		return s.rotateSegment(1)
@@ -238,8 +224,6 @@ func (s *Storage) openActiveSegment(segs []string) error {
 	return nil
 }
 
-// rotateSegment creates a fresh empty segment with sequence seq and makes it
-// active, fsyncing the directory so the new file is durable.
 func (s *Storage) rotateSegment(seq uint64) error {
 	if s.seg != nil {
 		if err := s.seg.Close(); err != nil {
@@ -263,8 +247,6 @@ func (s *Storage) Sync() error {
 	return s.syncBuffered(!s.noSync)
 }
 
-// syncBuffered writes pending records and optionally issues the durability
-// barrier. Structural records required by an atomic snapshot always force it.
 func (s *Storage) syncBuffered(durable bool) error {
 	if len(s.buf) == 0 {
 		return nil
@@ -292,7 +274,6 @@ func (s *Storage) syncBuffered(durable bool) error {
 	return nil
 }
 
-// parseSegmentSeq extracts the sequence number from a segment file name.
 func parseSegmentSeq(name string) (uint64, error) {
 	var seq uint64
 	if _, err := fmt.Sscanf(name, "wal-%020d.seg", &seq); err != nil {
@@ -301,7 +282,6 @@ func parseSegmentSeq(name string) (uint64, error) {
 	return seq, nil
 }
 
-// fsyncDir fsyncs a directory so that a create/rename within it is durable.
 func fsyncDir(dir string) error {
 	d, err := os.Open(dir)
 	if err != nil {

@@ -17,11 +17,8 @@ import (
 	"github.com/iwang-1/parallax-kv/transport"
 )
 
-// OutboundQueue bounds the per-peer send backlog. Raft tolerates message loss by design, so a peer that
-// falls behind has its excess sends dropped rather than blocking the sender's drive loop.
 const outboundQueue = 256
 
-// recvQueue bounds the inbound message buffer handed to the drive loop.
 const recvQueue = 1024
 
 // PeerTransport is the gRPC transport.Transport: it maintains one client connection per peer for outbound
@@ -44,8 +41,6 @@ type PeerTransport struct {
 
 var _ transport.Transport = (*PeerTransport)(nil)
 
-// PeerSender owns one peer's outbound path: a buffered queue drained by a single worker goroutine that
-// lazily dials and sends.
 type peerSender struct {
 	addr string
 	ch   chan []raft.Message
@@ -71,7 +66,7 @@ func NewPeerTransport(self uint64, peers map[uint64]string) (*PeerTransport, err
 		senders: make(map[uint64]*peerSender),
 	}
 	// Stop must wait for in-flight Step handlers: Close closes recvCh right after, and a handler still
-	// running would send on the closed channel. Step never blocks, so the wait is short.
+	// running would send on the closed channel.
 	t.srv = grpc.NewServer(grpc.WaitForHandlers(true))
 	raftpb.RegisterRaftTransportServer(t.srv, t)
 	go func() { _ = t.srv.Serve(lis) }()
@@ -90,15 +85,13 @@ func (t *PeerTransport) Step(_ context.Context, req *raftpb.StepRequest) (*raftp
 		select {
 		case t.recvCh <- m:
 		default:
-			// Inbound buffer full: drop. The sender will retransmit on the
-			// next heartbeat/append cycle.
+			// Inbound buffer full: drop.
 		}
 	}
 	return &raftpb.StepResponse{}, nil
 }
 
-// Send implements transport.Transport. It groups messages by destination and hands each group to that
-// peer's sender queue.
+// Send implements transport.Transport.
 func (t *PeerTransport) Send(msgs []raft.Message) {
 	if len(msgs) == 0 {
 		return
@@ -123,8 +116,6 @@ func (t *PeerTransport) Send(msgs []raft.Message) {
 	}
 }
 
-// sender returns (creating if needed) the peerSender for peer id, or nil if
-// the transport is closed or the peer is unknown.
 func (t *PeerTransport) sender(id uint64) *peerSender {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -148,8 +139,6 @@ func (t *PeerTransport) sender(id uint64) *peerSender {
 	return s
 }
 
-// run is the per-peer worker: it dials lazily (redialing on failure) and
-// forwards each queued batch in one Step RPC.
 func (s *peerSender) run() {
 	var conn *grpc.ClientConn
 	var client raftpb.RaftTransportClient
@@ -176,8 +165,7 @@ func (s *peerSender) run() {
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
 			if _, err := client.Step(ctx, req); err != nil {
-				// Transient failure: drop this batch and drop the conn so the
-				// next send redials. Raft's retransmission covers the loss.
+				// Transient failure: drop this batch and drop the conn so the next send redials.
 				if conn != nil {
 					_ = conn.Close()
 				}

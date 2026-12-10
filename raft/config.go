@@ -5,16 +5,13 @@ import (
 	"math/rand"
 )
 
-// Config parameterizes a Node. The core is a pure deterministic state machine: it never reads the wall
-// clock, spawns goroutines, or performs I/O.
+// Config parameterizes a Node.
 type Config struct {
-	// ID is this node's ID. Must be positive; 0 is reserved for "none".
+	// ID is this node's ID.
 	ID uint64
 	// Peers is the fixed cluster membership, including ID itself.
-	// Membership change is out of scope for this project.
 	Peers []uint64
-	// ElectionTicks is the base election timeout in ticks. Each node randomizes its actual timeout uniformly
-	// in [ElectionTicks, 2*ElectionTicks) using Rand, re-drawn on every timer reset.
+	// ElectionTicks is the base election timeout in ticks.
 	ElectionTicks int
 	// HeartbeatTicks is the leader's heartbeat interval in ticks.
 	HeartbeatTicks int
@@ -24,7 +21,7 @@ type Config struct {
 	// PreVote enables the PreVote phase: a would-be candidate first probes a quorum without incrementing
 	// terms, so a node rejoining from a partition with an inflated term cannot depose a healthy leader.
 	PreVote bool
-	// Rand is the sole source of randomness. Required.
+	// Rand is the sole source of randomness.
 	Rand *rand.Rand
 }
 

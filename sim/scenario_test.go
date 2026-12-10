@@ -7,25 +7,15 @@ import (
 	"github.com/anishathalye/porcupine"
 )
 
-// The nemesis soak: each named scenario is run across many seeds under both the per-step safety invariants
-// (election safety, log matching, leader completeness, applied-prefix agreement) and the end-of-run.
-
-// Replay flags. These let a committed regression seed (or a fresh soak failure) be re-run in isolation: go
-// test ./sim -run TestScenarioReplay -scenario=mixed-chaos -seed=0x1234.
 var (
 	flagScenario = flag.String("scenario", "", "nemesis scenario name for TestScenarioReplay")
 	flagSeed     = flag.Uint64("seed", 0, "seed for TestScenarioReplay")
-	// Soak range: TestScenarioSoak runs every scenario over seeds [soak-lo, soak-hi).
-	flagSoakLo = flag.Uint64("soak-lo", 0, "inclusive low seed for TestScenarioSoak")
-	flagSoakHi = flag.Uint64("soak-hi", 0, "exclusive high seed for TestScenarioSoak")
-	// Determinism-gate range: TestScenarioDeterminism double-runs every scenario over these seeds and
-	// byte-compares trace hashes.
-	flagDetLo = flag.Uint64("det-lo", 0, "inclusive low seed for TestScenarioDeterminism")
-	flagDetHi = flag.Uint64("det-hi", 0, "exclusive high seed for TestScenarioDeterminism")
+	flagSoakLo   = flag.Uint64("soak-lo", 0, "inclusive low seed for TestScenarioSoak")
+	flagSoakHi   = flag.Uint64("soak-hi", 0, "exclusive high seed for TestScenarioSoak")
+	flagDetLo    = flag.Uint64("det-lo", 0, "inclusive low seed for TestScenarioDeterminism")
+	flagDetHi    = flag.Uint64("det-hi", 0, "exclusive high seed for TestScenarioDeterminism")
 )
 
-// DeterminismSeeds returns the seeds the determinism gate double-runs: the explicit -det-lo/-det-hi range
-// when set, otherwise the fixed regression corpus (so a bare `go test ./sim` still exercises the gate cheaply).
 func determinismSeeds() []uint64 {
 	lo, hi := *flagDetLo, *flagDetHi
 	if hi <= lo {
@@ -38,18 +28,12 @@ func determinismSeeds() []uint64 {
 	return out
 }
 
-// RegressionSeeds are the fixed seeds every normal test run soaks across all scenarios. New organic-failure
-// seeds get appended here so a fixed bug can never silently regress.
 var regressionSeeds = []uint64{
 	0x1, 0x2, 0x3, 0xC0FFEE, 0xDEADBEEF,
 }
 
-// ScenarioRunTime is how long (virtual) each scenario run is driven. Long enough for many fault cycles and
-// hundreds of client ops, short enough that a 25-seed batch stays well under the turn budget.
 const scenarioRunTime = 8 * Second
 
-// RunScenario builds and drives one scenario/seed, then asserts both layers of correctness: no per-step
-// invariant violation (returned by RunUntil) and a linearizable client history (CheckLinearizability).
 type scenarioRunResult struct {
 	operations int
 	verdict    porcupine.CheckResult
@@ -157,8 +141,7 @@ func TestScenarioDeterminism(t *testing.T) {
 	}
 }
 
-// TestScenarioReplay reproduces a single scenario run from -scenario/-seed. It is the literal command the
-// replay line prints; running it with no flags is a no-op skip so the normal suite is unaffected.
+// TestScenarioReplay reproduces a single scenario run from -scenario/-seed.
 func TestScenarioReplay(t *testing.T) {
 	if *flagScenario == "" {
 		t.Skip("set -scenario and -seed to replay a specific run")

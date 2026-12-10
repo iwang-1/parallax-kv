@@ -1,7 +1,6 @@
 package raft
 
-// Step is the single entry point for all inputs. It first applies the term-comparison rules from the Raft
-// paper (§3.3, §4.2.3 PreVote), then dispatches to the role-specific handler.
+// Step is the single entry point for all inputs.
 func (r *raft) Step(m Message) error {
 	// Handle local messages (no term) directly.
 	switch m.Type {
@@ -11,8 +10,7 @@ func (r *raft) Step(m Message) error {
 		return r.stepReadIndex(m)
 	}
 
-	// Leader-stickiness disruption check (§4.2.3). If we are currently backing a leader and our election timer
-	// has not expired, we have an effective lease: reject any vote or pre-vote before the term rules can step us down.
+	// Leader-stickiness disruption check (§4.2.3).
 	if (m.Type == MsgVote || m.Type == MsgPreVote) &&
 		r.lead != None && r.Vote != m.From &&
 		r.electionElapsed < r.cfg.ElectionTicks {
@@ -36,13 +34,12 @@ func (r *raft) Step(m Message) error {
 		// Local/response messages without a term; fall through.
 	case m.Term > r.Term:
 		if m.Type == MsgPreVote {
-			// Do NOT bump our term for a PreVote probe; a PreVote never
-			// changes term. We answer it below without stepping down.
+			// Do NOT bump our term for a PreVote probe; a PreVote never changes term.
 			break
 		}
 		if m.Type == MsgPreVoteResp && !m.Reject {
 			// A granted PreVoteResp carries the future term; do not adopt
-			// it — the candidate transition raises the term itself.
+			// it - the candidate transition raises the term itself.
 			break
 		}
 		// A higher term from a leader/candidate: step down.
@@ -52,8 +49,7 @@ func (r *raft) Step(m Message) error {
 		}
 		r.becomeFollower(m.Term, lead)
 	case m.Term < r.Term:
-		// Stale message. Reply to append/heartbeat so the stale leader
-		// learns the new term; otherwise drop silently.
+		// Stale message.
 		switch m.Type {
 		case MsgAppend, MsgHeartbeat, MsgInstallSnapshot:
 			r.send(Message{To: m.From, Type: msgRespType(m.Type)})
@@ -83,8 +79,6 @@ func (r *raft) Step(m Message) error {
 	return nil
 }
 
-// msgRespType maps a request type to the response type used for stale-term
-// rejections.
 func msgRespType(t MessageType) MessageType {
 	switch t {
 	case MsgAppend:
@@ -98,8 +92,6 @@ func msgRespType(t MessageType) MessageType {
 	}
 }
 
-// HandleVoteRequest answers a MsgVote or MsgPreVote. It grants when the candidate's log is at least as
-// up-to-date and (for real votes) the node has not already voted for someone else this term.
 func (r *raft) handleVoteRequest(m Message) {
 	respType := MsgVoteResp
 	if m.Type == MsgPreVote {

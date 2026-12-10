@@ -2,7 +2,6 @@ package raft
 
 import "errors"
 
-// Sentinel errors returned by LogStorage implementations and by Node.Step.
 var (
 	// ErrCompacted is returned when a requested index has been compacted
 	// into a snapshot and is no longer individually available.
@@ -17,8 +16,7 @@ var (
 
 // LogStorage is the durable state the Raft core reads from and the driver writes to.
 type LogStorage interface {
-	// AppendEntries persists new log entries. Entries must be contiguous with the existing log; on conflict
-	// (an incoming entry's index already exists with a different term) the implementation truncates the old suffix first.
+	// AppendEntries persists new log entries.
 	AppendEntries(entries []Entry) error
 	// SetHardState persists the hard state.
 	SetHardState(st HardState) error

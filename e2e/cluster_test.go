@@ -19,7 +19,6 @@ import (
 	"github.com/iwang-1/parallax-kv/proto/kvpb"
 )
 
-// node is one parallaxd process under test.
 type node struct {
 	id         uint64
 	peerAddr   string
@@ -29,8 +28,6 @@ type node struct {
 	logPath    string
 }
 
-// buildParallaxd compiles the parallaxd binary into a temp dir and returns
-// its path. The build uses only already-fetched modules (no network).
 func buildParallaxd(t *testing.T) string {
 	t.Helper()
 	bin := filepath.Join(t.TempDir(), "parallaxd")
@@ -42,8 +39,6 @@ func buildParallaxd(t *testing.T) string {
 	return bin
 }
 
-// startCluster launches a 3-node cluster and returns the nodes. Ports are
-// fixed offsets from a base chosen to avoid the common ephemeral range.
 func startCluster(t *testing.T, bin string) []*node {
 	t.Helper()
 	const peerBase, clientBase = 17100, 18100
@@ -87,8 +82,6 @@ func startNode(t *testing.T, bin string, n *node, peerMap, clientMap string) {
 		t.Fatalf("create log: %v", err)
 	}
 	defer logf.Close()
-	// Fast timers keep the test short while staying well above the ~1ms loopback round trip: 10ms tick,
-	// heartbeat every 3 ticks (30ms), election timeout 15-30 ticks (150-300ms).
 	n.cmd = exec.Command(bin,
 		"--id", fmt.Sprint(n.id),
 		"--peers", peerMap,
@@ -113,8 +106,6 @@ func (n *node) kill() {
 	}
 }
 
-// FindLeader probes every node's client address directly and returns the node whose response does not carry
-// not_leader.
 func findLeader(t *testing.T, nodes []*node, deadline time.Time) *node {
 	t.Helper()
 	for time.Now().Before(deadline) {
@@ -133,8 +124,6 @@ func findLeader(t *testing.T, nodes []*node, deadline time.Time) *node {
 	return nil
 }
 
-// probeIsLeader dials addr and issues a one-shot Get; a response without
-// not_leader means addr is the current leader.
 func probeIsLeader(addr string) bool {
 	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
@@ -183,7 +172,6 @@ func TestClusterFailoverNoAckedWriteLoss(t *testing.T) {
 	}
 	defer c.Close()
 
-	// Set A: writes acknowledged BEFORE the leader is killed.
 	acked := make(map[string]string)
 	for i := 0; i < 30; i++ {
 		key := fmt.Sprintf("A-%02d", i)
@@ -198,12 +186,10 @@ func TestClusterFailoverNoAckedWriteLoss(t *testing.T) {
 	}
 	t.Logf("set A: %d writes acknowledged", len(acked))
 
-	// Kill the leader.
 	t.Logf("killing leader node %d", leader.id)
 	leader.kill()
 	leader.cmd = nil
 
-	// Failover: a new leader must emerge among the survivors.
 	survivors := make([]*node, 0, 2)
 	for _, n := range nodes {
 		if n.id != leader.id {
@@ -216,7 +202,6 @@ func TestClusterFailoverNoAckedWriteLoss(t *testing.T) {
 	}
 	t.Logf("new leader after failover: node %d", newLeader.id)
 
-	// Set B: writes acknowledged AFTER failover, against the survivors.
 	for i := 0; i < 30; i++ {
 		key := fmt.Sprintf("B-%02d", i)
 		val := fmt.Sprintf("valueB-%02d", i)
@@ -230,7 +215,6 @@ func TestClusterFailoverNoAckedWriteLoss(t *testing.T) {
 	}
 	t.Logf("set B: writes acknowledged, %d total acked", len(acked))
 
-	// Verify: every acknowledged write from both sets is still readable with its exact acknowledged value.
 	for key, want := range acked {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		r, err := c.Get(ctx, key)

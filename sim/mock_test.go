@@ -6,7 +6,6 @@ import (
 	"github.com/iwang-1/parallax-kv/raft"
 )
 
-// MockNode is a deterministic stand-in for the real Raft core used to unit test the harness itself.
 type mockNode struct {
 	id      uint64
 	peers   []uint64
@@ -14,13 +13,10 @@ type mockNode struct {
 	storage raft.LogStorage
 	term    uint64
 
-	// log is the leader's authoritative entry list (index i-1 holds entry
-	// i). Followers keep only nextIndex; their entries live in storage.
 	log       []raft.Entry
 	nextIndex uint64            // next index to assign (leader) / to accept (follower)
 	peerNext  map[uint64]uint64 // leader's view of each follower's next needed index
 
-	// pending outputs, drained by Ready.
 	msgs       []raft.Message
 	entries    []raft.Entry
 	committed  []raft.Entry
@@ -44,7 +40,6 @@ func newMockNode(cfg raft.Config, storage raft.LogStorage) (raftNode, error) {
 	if m.nextIndex == 0 {
 		m.nextIndex = 1
 	}
-	// Rebuild the leader's in-memory log from storage after a restart.
 	if m.isLeader() && last > 0 {
 		if ents, err := storage.Entries(1, last+1); err == nil {
 			m.log = ents
@@ -60,8 +55,7 @@ func newMockNode(cfg raft.Config, storage raft.LogStorage) (raftNode, error) {
 
 func (m *mockNode) isLeader() bool { return m.id == m.leader }
 
-// Tick drives leader retransmission: send each follower its next missing entry. This is what lets followers
-// catch up after drops, reorders, or a healed partition.
+// Tick drives leader retransmission: send each follower its next missing entry.
 func (m *mockNode) Tick() {
 	if !m.isLeader() {
 		return
@@ -108,8 +102,6 @@ func (m *mockNode) Step(msg raft.Message) error {
 			RequestCtx: msg.Context,
 		})
 	case raft.MsgAppend:
-		// Follower: accept only the exactly-next entry so duplicate or
-		// reordered deliveries never create a storage gap.
 		advanced := false
 		for _, e := range msg.Entries {
 			if e.Index != m.nextIndex {
@@ -123,8 +115,6 @@ func (m *mockNode) Step(msg raft.Message) error {
 		if advanced {
 			m.hs = &raft.HardState{Term: m.term, Commit: m.nextIndex - 1}
 		}
-		// Always ack our current last index so the leader learns where we
-		// are (an ack after a duplicate is harmless and idempotent).
 		m.msgs = append(m.msgs, raft.Message{
 			Type:     raft.MsgAppendResp,
 			From:     m.id,
@@ -136,7 +126,6 @@ func (m *mockNode) Step(msg raft.Message) error {
 		if !m.isLeader() {
 			return nil
 		}
-		// Advance our view of the follower to the entry after its last.
 		m.peerNext[msg.From] = msg.LogIndex + 1
 	}
 	return nil

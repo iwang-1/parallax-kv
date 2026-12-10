@@ -40,7 +40,6 @@ func TestConfigValidate(t *testing.T) {
 // TestTermBasedBacktracking verifies decrHint uses HintTerm to skip an entire
 // conflicting term in one round trip rather than decrementing by one.
 func TestTermBasedBacktracking(t *testing.T) {
-	// Leader log: index 1..5 at terms [1,1,1,4,4]; current term 5.
 	lead := newTestRaft(t, 1, []uint64{1, 2, 3}, false)
 	lead.Term = 5
 	lead.state = StateLeader
@@ -55,16 +54,12 @@ func TestTermBasedBacktracking(t *testing.T) {
 		3: {Match: 0, Next: 6},
 	}
 
-	// Follower rejects at index 5 with a hint that its highest term is 2 at
-	// index 3 (its log diverged with a shorter/older term-2 tail).
 	resp := Message{
 		Type: MsgAppendResp, From: 2, To: 1, Reject: true,
 		LogIndex: 5, RejectHint: 3, HintTerm: 2,
 	}
 	lead.handleAppendResp(resp)
 
-	// decrHint should have scanned back past the leader's term-4 entries to
-	// the first index whose term is <= 2 (index 3, term 1), so Next becomes 4.
 	if lead.prs[2].Next != 4 {
 		t.Fatalf("Next after term-based backtrack = %d, want 4", lead.prs[2].Next)
 	}
@@ -88,7 +83,6 @@ func TestSnapshotRestoreExtensionPoint(t *testing.T) {
 	if f.raftLog.lastIndex() != 10 {
 		t.Fatalf("lastIndex after snapshot = %d, want 10", f.raftLog.lastIndex())
 	}
-	// The follower must ack installation at the snapshot's last index.
 	ms := f.drainMsgs()
 	if len(ms) != 1 || ms[0].Type != MsgInstallSnapshotResp || ms[0].LogIndex != 10 {
 		t.Fatalf("snapshot ack = %+v, want InstallSnapshotResp@10", ms)

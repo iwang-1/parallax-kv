@@ -67,8 +67,6 @@ func TestCompleteUnknownIDIsNoop(t *testing.T) {
 	}
 }
 
-// put/get/del/cas helpers build a completed operation with a virtual-time
-// window [call, ret]. They keep the model tests readable.
 func opPut(client uint64, key, val string, ver uint64, call, ret int64) Operation {
 	return Operation{ClientID: client, Input: kv.Command{ClientID: client, Op: kv.OpPut, Key: key, Value: []byte(val)},
 		Output: kv.Result{Status: kv.StatusOK, Version: ver}, Call: call, Return: ret}
@@ -78,8 +76,6 @@ func opGet(client uint64, key, val string, ver uint64, call, ret int64) Operatio
 		Output: kv.Result{Status: kv.StatusOK, Value: []byte(val), Version: ver}, Call: call, Return: ret}
 }
 
-// checkOps runs the model over a fixed set of completed operations by feeding
-// them through a History (invoke+complete), returning the porcupine verdict.
 func checkOps(t *testing.T, ops []Operation) porcupine.CheckResult {
 	t.Helper()
 	h := NewHistory()
@@ -123,10 +119,7 @@ func TestModelPendingWriteMayNotTakeEffect(t *testing.T) {
 	h := NewHistory()
 	i0 := h.Invoke(1, kv.Command{ClientID: 1, Op: kv.OpPut, Key: "k", Value: []byte("a")}, 0)
 	h.Complete(i0, kv.Result{Status: kv.StatusOK, Version: 1}, 10)
-	// A pending write of "b" that never completes (response lost).
 	h.Invoke(2, kv.Command{ClientID: 2, Op: kv.OpPut, Key: "k", Value: []byte("b")}, 20)
-	// A later read still sees "a": legal, because the pending write can be
-	// ordered after the read.
 	i2 := h.Invoke(1, kv.Command{ClientID: 1, Op: kv.OpGet, Key: "k"}, 30)
 	h.Complete(i2, kv.Result{Status: kv.StatusOK, Value: []byte("a"), Version: 1}, 40)
 	if res, _ := Check(h); res != porcupine.Ok {

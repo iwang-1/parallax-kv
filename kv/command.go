@@ -8,22 +8,20 @@ type OpType uint8
 const (
 	// OpInvalid is the zero value and never a valid operation.
 	OpInvalid OpType = iota
-	// OpGet reads a key. Gets normally take the ReadIndex path and never
-	// enter the log; OpGet exists for through-the-log reads in tests.
+	// OpGet reads a key.
 	OpGet
 	// OpPut sets Key to Value.
 	OpPut
 	// OpDelete removes Key.
 	OpDelete
 	// OpCAS sets Key to Value iff the current value equals Expect.
-	// A nil Expect means "iff the key does not exist" (create-if-absent).
 	OpCAS
 )
 
 // Command is the unit that enters the Raft log: one client operation,
 // tagged with the (ClientID, Seq) pair the session table dedups on.
 type Command struct {
-	// ClientID uniquely identifies a client session. Positive.
+	// ClientID uniquely identifies a client session.
 	ClientID uint64
 	// Seq is the client's command sequence number, strictly increasing
 	// per ClientID, at most one in flight.
@@ -61,12 +59,9 @@ type Result struct {
 	Version uint64
 }
 
-// commandEncodingVersion is the first byte of every encoded Command,
-// allowing the wire format to evolve without ambiguity.
 const commandEncodingVersion byte = 1
 
-// EncodeCommand serializes a Command for storage in a raft.Entry's Data. The encoding is deterministic:
-// equal Commands produce equal bytes.
+// EncodeCommand serializes a Command for storage in a raft.Entry's Data.
 func EncodeCommand(c Command) []byte {
 	buf := make([]byte, 0, 1+8+8+1+4+len(c.Key)+(1+4+len(c.Value))+(1+4+len(c.Expect)))
 	buf = append(buf, commandEncodingVersion)
@@ -79,8 +74,7 @@ func EncodeCommand(c Command) []byte {
 	return buf
 }
 
-// DecodeCommand parses bytes produced by EncodeCommand. It is strict:
-// truncated input, an unknown version or op, or trailing bytes all fail.
+// DecodeCommand parses bytes produced by EncodeCommand.
 func DecodeCommand(data []byte) (Command, error) {
 	d := &decoder{buf: data}
 	version, err := d.byte()

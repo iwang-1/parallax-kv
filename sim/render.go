@@ -7,8 +7,6 @@ import (
 	"github.com/iwang-1/parallax-kv/raft"
 )
 
-// This file renders sim payloads into canonical, deterministic detail strings for the trace.
-
 func msgTypeName(t raft.MessageType) string {
 	switch t {
 	case raft.MsgPropose:
@@ -40,8 +38,6 @@ func msgTypeName(t raft.MessageType) string {
 	}
 }
 
-// RenderMessage produces a canonical one-line rendering of a message, including only fields that are
-// deterministic given the run.
 func renderMessage(m raft.Message) string {
 	b := make([]byte, 0, 96)
 	b = append(b, msgTypeName(m.Type)...)
@@ -69,8 +65,6 @@ func renderMessage(m raft.Message) string {
 	return string(b)
 }
 
-// DigestEntries folds the term/index/type/data of a slice of entries into one digest, so that two nodes
-// carrying "the same" entries render alike and divergent entries render differently.
 func digestEntries(es []raft.Entry) uint64 {
 	var acc uint64 = 1469598103934665603
 	const prime uint64 = 1099511628211
@@ -93,8 +87,6 @@ func appendKV(buf []byte, key string, v uint64) []byte {
 	return strconv.AppendUint(buf, v, 10)
 }
 
-// renderCommand produces a canonical rendering of a client command for the
-// trace (client invoke events).
 func renderCommand(c kv.Command) string {
 	b := make([]byte, 0, 64)
 	b = append(b, opName(c.Op)...)
@@ -111,8 +103,6 @@ func renderCommand(c kv.Command) string {
 	return string(b)
 }
 
-// renderGroups renders a partition grouping canonically (groups in given
-// order, node ids within a group sorted) for the trace.
 func renderGroups(groups [][]uint64) string {
 	b := make([]byte, 0, 32)
 	for gi, g := range groups {
@@ -150,8 +140,6 @@ func opName(op kv.OpType) string {
 	}
 }
 
-// renderResult produces a canonical rendering of a command result (client
-// return events).
 func renderResult(r kv.Result) string {
 	b := make([]byte, 0, 32)
 	b = append(b, "st="...)

@@ -13,7 +13,6 @@ import (
 	"github.com/iwang-1/parallax-kv/kv"
 )
 
-// node is one restartable member of a compaction-test cluster.
 type node struct {
 	cfg    Config
 	srv    *Server
@@ -36,7 +35,6 @@ func (n *node) start(t *testing.T) {
 	n.srv, n.cancel, n.done = srv, cancel, done
 }
 
-// stop cancels the node and waits for its drive loop to exit, after which its state machine is quiescent.
 func (n *node) stop() {
 	if n.cancel == nil {
 		return
@@ -62,11 +60,8 @@ func countFiles(t *testing.T, dir, prefix, suffix string) int {
 	return n
 }
 
-// TestCompactionAndInstallSnapshotCatchUp runs a three-node cluster that snapshots every 50 applied entries
-// with tiny WAL segments. A follower is stopped while the other two write far past its log and compact it
-// away, so on restart it can only catch up through InstallSnapshot. The test then checks, from the
-// restarted node's own state machine, that every write is there, and that compaction kept every node's
-// WAL and snapshot files bounded.
+// TestCompactionAndInstallSnapshotCatchUp runs a three-node cluster that snapshots every 50 applied
+// entries with tiny WAL segments.
 func TestCompactionAndInstallSnapshotCatchUp(t *testing.T) {
 	const peerBase, clientBase = 27200, 28200
 	dir := t.TempDir()
@@ -118,7 +113,6 @@ func TestCompactionAndInstallSnapshotCatchUp(t *testing.T) {
 		put(i)
 	}
 
-	// Take node 3 down, then write far enough past its log that the other two compact it away.
 	lagging := nodes[2]
 	lagging.stop()
 	appliedWhenStopped := lagging.srv.appliedIndex.Load()
@@ -149,7 +143,6 @@ func TestCompactionAndInstallSnapshotCatchUp(t *testing.T) {
 			appliedWhenStopped, target)
 	}
 
-	// Stop everything and inspect quiescent state.
 	for _, n := range nodes {
 		n.stop()
 	}
@@ -167,7 +160,6 @@ func TestCompactionAndInstallSnapshotCatchUp(t *testing.T) {
 		if snaps > 2 {
 			t.Fatalf("node %d kept %d snapshot files", n.cfg.ID, snaps)
 		}
-		// 500 writes at ~100 bytes per entry record would fill dozens of 2 KiB segments without compaction.
 		if segs > 12 {
 			t.Fatalf("node %d has %d WAL segments; compaction is not reclaiming them", n.cfg.ID, segs)
 		}

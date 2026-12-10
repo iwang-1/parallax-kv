@@ -6,8 +6,6 @@ import (
 	"github.com/iwang-1/parallax-kv/raft"
 )
 
-// BaseConfig is a small, well-formed simulation config used across the harness tests. It runs a 3-node
-// cluster with a modestly faulty network and a mixed write/read workload.
 func baseConfig(seed uint64) Config {
 	return Config{
 		Seed:           seed,
@@ -33,8 +31,6 @@ func baseConfig(seed uint64) Config {
 	}
 }
 
-// newMockSim builds a simulator driven by the mock echo node so the harness
-// is exercised without the real consensus core.
 func newMockSim(t *testing.T, cfg Config) *Simulator {
 	t.Helper()
 	s, err := newWith(cfg, newMockNode, defaultStorageFactory)
@@ -161,12 +157,11 @@ func TestValidateConfig(t *testing.T) {
 }
 
 // TestValidConfigConstructs confirms New accepts a well-formed config with the real core (construction
-// only, no run — the real core's behavior is stage S2).
+// only, no run - the real core's behavior is stage S2).
 func TestValidConfigConstructs(t *testing.T) {
 	if _, err := New(baseConfig(1)); err != nil {
 		t.Fatalf("New with valid config: %v", err)
 	}
-	// State should be observable on a freshly built node.
 	s, _ := New(baseConfig(1))
 	if got := s.Now(); got != 0 {
 		t.Fatalf("fresh simulator Now() = %d, want 0", got)

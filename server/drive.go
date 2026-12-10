@@ -10,7 +10,6 @@ import (
 	"github.com/iwang-1/parallax-kv/raft"
 )
 
-// DriveLoop is the single-threaded owner of the raft node, the state machine, and all waiter bookkeeping.
 func (s *Server) driveLoop(ctx context.Context) error {
 	ticker := time.NewTicker(time.Duration(s.cfg.TickIntervalMillis) * time.Millisecond)
 	defer ticker.Stop()
@@ -49,18 +48,8 @@ func (s *Server) driveLoop(ctx context.Context) error {
 	}
 }
 
-// maxAbsorb bounds how many already-queued inputs one loop iteration steps into the core before draining,
-// so a steady stream of input cannot postpone persistence and replies indefinitely.
 const maxAbsorb = 256
 
-// absorbQueued steps every client request and peer message that is already waiting, without blocking, so
-// they reach the core before the next drain. Their entries then share one Ready: one storage append, one
-// fsync, and one round of outgoing messages, instead of one of each per input. Consecutive write requests
-// are proposed together as one MsgPropose, so the leader replicates them in one append per follower
-// rather than one overlapping append per write. Inputs are stepped in arrival order: queued proposals are
-// flushed before any peer message or read is stepped. Ordering guarantees are unchanged: drain still
-// persists everything in a Ready before sending any of its messages.
-// It reports false if the transport's receive channel was closed.
 func (s *Server) absorbQueued(recv <-chan raft.Message) bool {
 	defer s.flushProposals()
 	for i := 0; i < maxAbsorb; i++ {
@@ -80,8 +69,6 @@ func (s *Server) absorbQueued(recv <-chan raft.Message) bool {
 	return true
 }
 
-// queueRequest holds a write back so it can be proposed together with the writes queued behind it; any
-// other request flushes the held writes first and is then handled immediately.
 func (s *Server) queueRequest(req *request) {
 	if req.kind == reqPropose {
 		s.pendingProposals = append(s.pendingProposals, req)
@@ -91,8 +78,6 @@ func (s *Server) queueRequest(req *request) {
 	s.handleRequest(req)
 }
 
-// flushProposals steps all held writes into the core as a single MsgPropose and registers their waiters.
-// If this node is not the leader, every held write is answered with a redirect.
 func (s *Server) flushProposals() {
 	if len(s.pendingProposals) == 0 {
 		return
@@ -115,8 +100,6 @@ func (s *Server) flushProposals() {
 	}
 }
 
-// HandleRequest steps a client request into the core and registers its waiter. A proposal/read into a
-// non-leader returns ErrNotLeader, which is answered immediately with a redirect hint.
 func (s *Server) handleRequest(req *request) {
 	switch req.kind {
 	case reqPropose:
@@ -140,8 +123,6 @@ func (s *Server) handleRequest(req *request) {
 	}
 }
 
-// Drain processes all pending Ready batches, enforcing the persist-before- send ordering the core's
-// contract requires: 1. persist HardState / Entries / Snapshot durably (fsync if MustSync), 2. send Messages, 3..
 func (s *Server) drain() error {
 	// A leadership change invalidates in-flight client waiters: a deposed
 	// leader can neither commit its proposals nor safely serve its reads.
@@ -150,8 +131,7 @@ func (s *Server) drain() error {
 	for s.node.HasReady() {
 		rd := s.node.Ready()
 
-		// (1) Persist. Order matters: snapshot compacts the prefix, entries extend it, hard state records
-		// term/vote/commit.
+		// (1) Persist.
 		if rd.Snapshot != nil {
 			if err := s.stor.ApplySnapshot(*rd.Snapshot); err != nil && err != raft.ErrCompacted {
 				return err
@@ -173,8 +153,7 @@ func (s *Server) drain() error {
 			}
 		}
 
-		// (2) Send. Persistence above is durable before any dependent
-		// message leaves the node.
+		// (2) Send.
 		if len(rd.Messages) > 0 {
 			s.tr.Send(rd.Messages)
 		}
@@ -191,9 +170,7 @@ func (s *Server) drain() error {
 				s.appliedIndex.Store(s.applied)
 				s.installedSnapshots.Add(1)
 			}
-			// A snapshot from the leader covers this node's older segments and snapshot files too. It
-			// is durable (persisted in step 1), so reclaim them now rather than at the next local
-			// compaction. CompactWAL is a no-op if the snapshot still relies on a truncation marker.
+			// A snapshot from the leader covers this node's older segments and snapshot files too.
 			if _, _, err := s.stor.CompactWAL(); err != nil {
 				return fmt.Errorf("server: compact WAL after installed snapshot: %w", err)
 			}
@@ -211,11 +188,6 @@ func (s *Server) drain() error {
 	return s.maybeSnapshot()
 }
 
-// maybeSnapshot compacts the log once the applied index is SnapshotEntries past the last snapshot: it
-// snapshots the state machine at the applied index, installs that as the storage snapshot (trimming the
-// in-memory log prefix), and deletes the WAL segments and older snapshot files it covers. Runs between
-// Readys on the drive loop, which owns the state machine and storage, so the snapshot is exactly the state
-// after applying entry `applied`. A follower that later needs a compacted entry receives InstallSnapshot.
 func (s *Server) maybeSnapshot() error {
 	if s.cfg.SnapshotEntries == 0 {
 		return nil
@@ -251,8 +223,6 @@ func (s *Server) maybeSnapshot() error {
 	return nil
 }
 
-// CheckLeadership fails all in-flight client waiters when this node stops being the leader: their proposals
-// will never commit here and their reads must not be served from a deposed leader's stale state.
 func (s *Server) checkLeadership() {
 	isLeader := s.node.State() == raft.StateLeader
 	if s.prevLeader && !isLeader {
@@ -270,8 +240,6 @@ func (s *Server) checkLeadership() {
 	s.prevLeader = isLeader
 }
 
-// applyEntry applies one committed entry to the state machine and completes
-// the matching write waiter (if this node is the leader that proposed it).
 func (s *Server) applyEntry(e raft.Entry) {
 	if e.Index <= s.applied {
 		return
@@ -295,8 +263,6 @@ func (s *Server) applyEntry(e raft.Entry) {
 	s.servePendingReads()
 }
 
-// releaseRead serves a confirmed read if its index has already been applied,
-// otherwise buffers it until applied catches up.
 func (s *Server) releaseRead(rs raft.ReadState) {
 	if s.applied >= rs.Index {
 		s.serveRead(rs)
@@ -305,7 +271,6 @@ func (s *Server) releaseRead(rs raft.ReadState) {
 	s.pendingReads = append(s.pendingReads, rs)
 }
 
-// servePendingReads serves buffered reads whose index applied now covers.
 func (s *Server) servePendingReads() {
 	if len(s.pendingReads) == 0 {
 		return
@@ -321,8 +286,6 @@ func (s *Server) servePendingReads() {
 	s.pendingReads = kept
 }
 
-// serveRead answers a linearizable read from local state and completes the
-// matching read waiter.
 func (s *Server) serveRead(rs raft.ReadState) {
 	w, ok := s.readWaiters[string(rs.RequestCtx)]
 	if !ok {
@@ -332,8 +295,6 @@ func (s *Server) serveRead(rs raft.ReadState) {
 	w.resp <- opResult{res: s.sm.Read(w.key)}
 }
 
-// submit routes a client request into the drive loop and waits for the
-// answer or the request context's deadline.
 func (s *Server) submit(ctx context.Context, req *request) (opResult, bool) {
 	req.resp = make(chan opResult, 1)
 	select {

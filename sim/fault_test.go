@@ -7,7 +7,6 @@ import (
 	"github.com/iwang-1/parallax-kv/raft"
 )
 
-// countKind counts trace events of a given kind.
 func countKind(trace []TraceEvent, kind string) int {
 	n := 0
 	for _, e := range trace {
@@ -18,8 +17,6 @@ func countKind(trace []TraceEvent, kind string) int {
 	return n
 }
 
-// QuietConfig is a config with a clean network and single-node cluster (so the mock's lowest-ID leader is
-// the only node) — used for tests that want to observe a specific fault in isolation rather than background churn.
 func quietConfig(seed uint64, nodes int) Config {
 	c := baseConfig(seed)
 	c.Nodes = nodes
@@ -34,14 +31,11 @@ func TestPartitionBlocksCrossGroupMessages(t *testing.T) {
 	cfg := quietConfig(3, 3)
 	s := newMockSim(t, cfg)
 
-	// Isolate node 1 (the mock leader) from {2,3} immediately.
 	s.Partition([]uint64{1}, []uint64{2, 3})
 	if err := s.RunUntil(1 * Second); err != nil {
 		t.Fatalf("run: %v", err)
 	}
 
-	// The leader (node 1) can still commit locally (single-node quorum in the mock), but followers 2 and 3
-	// must not have applied anything, since every MsgAppend crosses the partition boundary and is dropped.
 	for _, id := range []uint64{2, 3} {
 		if got := len(s.nodes[id].appliedLog); got != 0 {
 			t.Fatalf("follower %d applied %d entries despite partition", id, got)
@@ -50,7 +44,6 @@ func TestPartitionBlocksCrossGroupMessages(t *testing.T) {
 	if len(s.nodes[1].appliedLog) == 0 {
 		t.Fatal("leader applied nothing; workload made no progress")
 	}
-	// The partition control event must be in the trace.
 	if countKind(s.Trace(), "partition") != 1 {
 		t.Fatal("partition event not recorded in trace")
 	}
@@ -100,7 +93,6 @@ func TestCrashKeepsPersistedRestartRecovers(t *testing.T) {
 	if s.nodes[2].node != nil {
 		t.Fatal("crashed node still has volatile state")
 	}
-	// Persisted storage survives the crash.
 	if lastIdxAfter, _ := s.nodes[2].storage.LastIndex(); lastIdxAfter != lastIdxBefore {
 		t.Fatalf("crash lost persisted state: last index %d -> %d", lastIdxBefore, lastIdxAfter)
 	}
@@ -144,7 +136,7 @@ func TestMessageHookDropsSelectively(t *testing.T) {
 }
 
 // TestFaultRunsAreDeterministic confirms that a run peppered with fault injections at fixed virtual times
-// still replays bit-for-bit — the faults are part of the deterministic script.
+// still replays bit-for-bit - the faults are part of the deterministic script.
 func TestFaultRunsAreDeterministic(t *testing.T) {
 	script := func() string {
 		s := newMockSim(t, baseConfig(0x5EED))
@@ -166,8 +158,7 @@ func TestFaultRunsAreDeterministic(t *testing.T) {
 	}
 }
 
-// TestReplaySeedInError confirms invariant-failure errors carry the replay seed. We force a failure by
-// feeding the checker a divergent applied log directly (a synthetic harness-level test of the error path).
+// TestReplaySeedInError confirms invariant-failure errors carry the replay seed.
 func TestReplaySeedInError(t *testing.T) {
 	iv := newInvariants([]uint64{1, 2})
 	nodes := map[uint64]*nodeState{
@@ -178,8 +169,6 @@ func TestReplaySeedInError(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected applied-prefix divergence to be detected")
 	}
-	// The simulator wraps checker errors with the replay hint; verify the
-	// wrap here through a real simulator's withReplay.
 	s := newMockSim(t, baseConfig(0xDEAD))
 	wrapped := s.withReplay(err)
 	if !strings.Contains(wrapped.Error(), "REPLAY:") || !strings.Contains(wrapped.Error(), "0xdead") {

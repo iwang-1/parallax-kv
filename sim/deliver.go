@@ -2,8 +2,6 @@ package sim
 
 import "github.com/iwang-1/parallax-kv/raft"
 
-// SendMessage routes one outbound message through the simulated network and schedules its delivery (and any
-// duplicate) as future events.
 func (s *Simulator) sendMessage(from uint64, m raft.Message) {
 	to := m.To
 	// A message to self is delivered locally without touching the network
@@ -29,7 +27,6 @@ func (s *Simulator) sendMessage(from uint64, m raft.Message) {
 	}
 }
 
-// ScheduleDeliver enqueues a delivery of m to node `to` after `delay`.
 func (s *Simulator) scheduleDeliver(delay VirtualTime, from, to uint64, m raft.Message) {
 	detail := renderMessage(m)
 	s.schedule(delay, "deliver", to, detail, func() {

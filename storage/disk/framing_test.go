@@ -24,7 +24,6 @@ func TestEntryRoundTrip(t *testing.T) {
 		if err != nil {
 			t.Fatalf("decodeEntry(%+v): %v", e, err)
 		}
-		// Normalize nil vs empty data for comparison.
 		if len(got.Data) == 0 && len(e.Data) == 0 {
 			got.Data, e.Data = nil, nil
 		}
@@ -90,7 +89,6 @@ func TestReadFrameTruncatedHeader(t *testing.T) {
 
 func TestReadFrameTruncatedPayload(t *testing.T) {
 	buf := appendFrame(nil, []byte("payload"))
-	// Chop the last byte off the payload.
 	if _, _, err := readFrame(buf[:len(buf)-1], 0); err != errTornFrame {
 		t.Fatalf("err = %v, want errTornFrame", err)
 	}

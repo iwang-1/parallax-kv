@@ -90,13 +90,10 @@ type benchParams struct {
 	read     bool
 }
 
-// RunBench spins up one leader-chasing client per worker, seeds the keyspace, then runs the closed loop.
 func runBench(p benchParams) (*aggregate, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	// Seed every key so read workloads hit existing values and writes measure
-	// the steady state (not first-insert). Uses a dedicated client.
 	seeder, err := client.Dial(p.addrs)
 	if err != nil {
 		return nil, err
@@ -153,8 +150,6 @@ func runBench(p benchParams) (*aggregate, error) {
 					continue
 				}
 				if opErr != nil {
-					// Count errors but do not abort: a benchmark against a
-					// cluster mid-election should tolerate transient failures.
 					agg.errors++
 					continue
 				}
@@ -203,7 +198,6 @@ func splitAddrs(s string) []string {
 	return out
 }
 
-// Aggregate accumulates latency samples and error counts for the measured window.
 type aggregate struct {
 	latencies []time.Duration
 	count     int64
@@ -235,8 +229,6 @@ func (a *aggregate) percentile(p float64) time.Duration {
 	return a.latencies[idx]
 }
 
-// report prints a human-readable summary. Numbers here are measurements, not
-// assertions; the RESULTS.md methodology governs how they are quoted.
 func (a *aggregate) report(w *os.File, workload string, clients int, dur time.Duration) {
 	sort.Slice(a.latencies, func(i, j int) bool { return a.latencies[i] < a.latencies[j] })
 	var thru float64

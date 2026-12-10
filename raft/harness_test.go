@@ -6,8 +6,6 @@ import (
 	"testing"
 )
 
-// TestStorage is a minimal in-memory LogStorage for core unit tests. It lives in the raft test package to
-// avoid an import cycle with storage/mem (which itself imports raft).
 type testStorage struct {
 	hard    HardState
 	ents    []Entry // ents[i] has index i+1
@@ -86,8 +84,6 @@ func (s *testStorage) ApplySnapshot(snap Snapshot) error {
 
 func (s *testStorage) Snapshot() (Snapshot, error) { return s.snap, nil }
 
-// testConfig builds a Config with a fixed-seed Rand so tests are
-// deterministic. Election/heartbeat ticks are small round numbers.
 func testConfig(id uint64, peers []uint64, preVote bool, seed int64) Config {
 	return Config{
 		ID:             id,
@@ -99,7 +95,6 @@ func testConfig(id uint64, peers []uint64, preVote bool, seed int64) Config {
 	}
 }
 
-// newTestRaft constructs a raft over a fresh mem storage.
 func newTestRaft(t *testing.T, id uint64, peers []uint64, preVote bool) *raft {
 	t.Helper()
 	r, err := newRaft(testConfig(id, peers, preVote, int64(id)), newTestStorage())
@@ -109,20 +104,16 @@ func newTestRaft(t *testing.T, id uint64, peers []uint64, preVote bool) *raft {
 	return r
 }
 
-// drainMsgs returns and clears the outbound queue.
 func (r *raft) drainMsgs() []Message {
 	ms := r.msgs
 	r.msgs = nil
 	return ms
 }
 
-// Network is a minimal, single-goroutine message router for multi-node tests. It is deterministic: messages
-// are delivered in send order and peers iterated in sorted ID order.
 type network struct {
-	t     *testing.T
-	peers map[uint64]*raft
-	ids   []uint64
-	// dropped IDs neither send nor receive (partition simulation).
+	t        *testing.T
+	peers    map[uint64]*raft
+	ids      []uint64
 	isolated map[uint64]bool
 }
 
@@ -145,14 +136,10 @@ func newNetwork(t *testing.T, preVote bool, ids ...uint64) *network {
 	return nw
 }
 
-// isolate removes a node from the network (drops all its traffic both ways).
 func (nw *network) isolate(id uint64) { nw.isolated[id] = true }
 
-// recover reconnects a previously isolated node.
 func (nw *network) recover(id uint64) { delete(nw.isolated, id) }
 
-// DeliverAll routes every queued message to its destination until the network quiesces (no node has pending
-// output).
 func (nw *network) deliverAll() {
 	for step := 0; step < 10000; step++ {
 		var batch []Message
@@ -183,8 +170,6 @@ func (nw *network) deliverAll() {
 	nw.t.Fatal("deliverAll did not quiesce (possible message storm)")
 }
 
-// tickUntilElection ticks node id until it starts (or completes) an election,
-// then delivers messages until quiescence.
 func (nw *network) tickUntilLeader(id uint64) {
 	r := nw.peers[id]
 	for i := 0; i < 3*r.cfg.ElectionTicks; i++ {
@@ -196,7 +181,6 @@ func (nw *network) tickUntilLeader(id uint64) {
 	}
 }
 
-// leaders returns the IDs of all nodes currently believing they are leader.
 func (nw *network) leaders() []uint64 {
 	var ls []uint64
 	for _, id := range nw.ids {

@@ -9,8 +9,7 @@ import (
 	"github.com/iwang-1/parallax-kv/raft"
 )
 
-// Storage is the durable raft.LogStorage. Not safe for concurrent use; the
-// server's drive loop owns it.
+// Storage is the durable raft.LogStorage.
 type Storage struct {
 	dir string
 
@@ -35,8 +34,7 @@ type Storage struct {
 	// NoSync, when set, makes Sync write the buffered records to the segment but skip the durability fsync.
 	noSync bool
 
-	// walSyncs counts successful WAL segment fsyncs. Atomic so tests and metrics can read it while the
-	// drive loop writes.
+	// walSyncs counts successful WAL segment fsyncs.
 	walSyncs atomic.Uint64
 
 	// segMaxIndex maps a segment sequence number to the highest entry index recorded in it (absent: no
@@ -53,12 +51,11 @@ type Storage struct {
 	latestSnapshotTruncated bool
 }
 
-// WALSyncs returns how many WAL segment fsyncs have completed. Safe to call from any goroutine.
+// WALSyncs returns how many WAL segment fsyncs have completed.
 func (s *Storage) WALSyncs() uint64 { return s.walSyncs.Load() }
 
-// SetSegmentLimit sets the WAL segment size at which the active segment rotates on its next Sync. Smaller
-// segments let CompactWAL reclaim space sooner after a snapshot, at the cost of more files. Zero restores
-// the default (16 MiB).
+// SetSegmentLimit sets the WAL segment size at which the active segment rotates on its next Sync.
+// Zero restores the default (16 MiB).
 func (s *Storage) SetSegmentLimit(bytes int64) { s.segLimit = bytes }
 
 func (s *Storage) segmentLimit() int64 {
@@ -68,22 +65,18 @@ func (s *Storage) segmentLimit() int64 {
 	return maxSegmentSize
 }
 
-// DisableSync switches the storage into the UNSAFE no-fsync mode described on
-// the noSync field. Intended only for the [W2] benchmark variant.
+// DisableSync switches the storage into the UNSAFE no-fsync mode described on the noSync field.
 func (s *Storage) DisableSync() { s.noSync = true }
 
 var _ raft.LogStorage = (*Storage)(nil)
 
-// MaxSegmentSize triggers rotation to a fresh segment on the next Sync once the active segment reaches this
-// size.
 var maxSegmentSize int64 = 16 << 20 // 16 MiB
 
-// offset is the index of the last entry covered by the snapshot.
 func (s *Storage) offset() uint64 {
 	return s.snapshot.Metadata.Index
 }
 
-// Close releases file handles. The storage is unusable afterwards.
+// Close releases file handles.
 func (s *Storage) Close() error {
 	if s.seg == nil {
 		return nil
@@ -93,8 +86,7 @@ func (s *Storage) Close() error {
 	return err
 }
 
-// AppendEntries implements raft.LogStorage. It updates the in-memory log and buffers a record per entry;
-// the records are not durable until Sync.
+// AppendEntries implements raft.LogStorage.
 func (s *Storage) AppendEntries(entries []raft.Entry) error {
 	if len(entries) == 0 {
 		return nil
@@ -123,7 +115,7 @@ func (s *Storage) AppendEntries(entries []raft.Entry) error {
 	return nil
 }
 
-// SetHardState implements raft.LogStorage. Buffered until Sync.
+// SetHardState implements raft.LogStorage.
 func (s *Storage) SetHardState(st raft.HardState) error {
 	s.hardState = st
 	s.buf = appendFrame(s.buf, encodeHardState(st))
@@ -181,7 +173,6 @@ func (s *Storage) LastIndex() (uint64, error) {
 	return s.offset() + uint64(len(s.entries)), nil
 }
 
-// segmentName returns the file name for segment sequence seq.
 func segmentName(seq uint64) string {
 	return fmt.Sprintf("wal-%020d.seg", seq)
 }

@@ -5,8 +5,6 @@ import (
 	"testing"
 )
 
-// bootstrapLeader elects node 1 leader of a fresh 3-node cluster and returns
-// the network with all traffic (including the no-op entry) settled.
 func bootstrapLeader(t *testing.T) *network {
 	t.Helper()
 	nw := newNetwork(t, false, 1, 2, 3)
@@ -28,8 +26,6 @@ func TestReplicationHappyPath(t *testing.T) {
 	}
 	nw.deliverAll()
 
-	// The proposed entry sits above the leader's term no-op (index 1), so it
-	// is at index 2.
 	for _, id := range nw.ids {
 		r := nw.peers[id]
 		if r.raftLog.lastIndex() != 2 {
@@ -51,7 +47,6 @@ func TestReplicationHappyPath(t *testing.T) {
 // TestAppendConflictBacktracking verifies a follower with a divergent suffix is repaired: the leader
 // backtracks Next until the logs agree, then overwrites the follower's stale entries.
 func TestAppendConflictBacktracking(t *testing.T) {
-	// Follower with a stale divergent log: three entries at term 1..1..1.
 	f := newTestRaft(t, 2, []uint64{1, 2, 3}, false)
 	f.becomeFollower(1, None)
 	f.raftLog.append(
@@ -60,13 +55,10 @@ func TestAppendConflictBacktracking(t *testing.T) {
 		Entry{Term: 1, Index: 3},
 	)
 
-	// Leader at term 3 with a different log: entries at term 1, then 3.
 	lead := newTestRaft(t, 1, []uint64{1, 2, 3}, false)
 	lead.becomeCandidate() // term 1
 	lead.becomeCandidate() // term 2
 	lead.becomeLeader()    // term... reset keeps term, appends no-op at term 2
-	// Force a known leader log: index1 term1, index2 term2(noop already), add
-	// index3 term2.
 	lead.Term = 3
 	lead.raftLog = mustLog(t)
 	lead.raftLog.append(
@@ -81,8 +73,6 @@ func TestAppendConflictBacktracking(t *testing.T) {
 	lead.state = StateLeader
 	lead.lead = 1
 
-	// Drive the repair: leader sends append, follower rejects with a hint,
-	// leader backtracks, until follower matches.
 	for round := 0; round < 10; round++ {
 		lead.sendAppend(2)
 		ms := lead.drainMsgs()

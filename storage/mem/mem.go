@@ -5,8 +5,7 @@ import (
 	"github.com/iwang-1/parallax-kv/raft"
 )
 
-// Storage is an in-memory raft.LogStorage. It is not safe for concurrent
-// use; the simulator is single-goroutine by construction.
+// Storage is an in-memory raft.LogStorage.
 type Storage struct {
 	hardState raft.HardState
 	snapshot  raft.Snapshot
@@ -21,14 +20,11 @@ func New() *Storage {
 	return &Storage{}
 }
 
-// offset is the index of the last entry covered by the snapshot; the first
-// individually available index is offset+1.
 func (s *Storage) offset() uint64 {
 	return s.snapshot.Metadata.Index
 }
 
-// AppendEntries implements raft.LogStorage. Incoming entries must be contiguous with the existing log; a
-// conflicting suffix (an incoming index that already exists) is truncated before the new entries are stored.
+// AppendEntries implements raft.LogStorage.
 func (s *Storage) AppendEntries(entries []raft.Entry) error {
 	if len(entries) == 0 {
 		return nil
@@ -113,13 +109,12 @@ func (s *Storage) LastIndex() (uint64, error) {
 	return s.offset() + uint64(len(s.entries)), nil
 }
 
-// ApplySnapshot implements raft.LogStorage. It installs snap, discarding entries it covers.
+// ApplySnapshot implements raft.LogStorage.
 func (s *Storage) ApplySnapshot(snap raft.Snapshot) error {
 	if snap.Metadata.Index <= s.offset() {
 		return raft.ErrCompacted
 	}
-	// A matching (index, term) boundary proves the existing suffix belongs to
-	// the same log. A term mismatch means the entire suffix is divergent.
+	// A matching (index, term) boundary proves the existing suffix belongs to the same log.
 	off := s.offset()
 	last := off + uint64(len(s.entries))
 	if snap.Metadata.Index < last &&

@@ -1,6 +1,5 @@
 package raft
 
-// stepFollower handles messages while a follower.
 func (r *raft) stepFollower(m Message) {
 	switch m.Type {
 	case MsgAppend:
@@ -18,7 +17,6 @@ func (r *raft) stepFollower(m Message) {
 	}
 }
 
-// stepCandidate handles messages while a (pre)candidate.
 func (r *raft) stepCandidate(m Message) {
 	// A candidate expects the vote-response type matching its phase.
 	myVoteResp := MsgVoteResp
@@ -55,7 +53,6 @@ func (r *raft) stepCandidate(m Message) {
 	}
 }
 
-// stepLeader handles messages while leader.
 func (r *raft) stepLeader(m Message) {
 	switch m.Type {
 	case MsgAppendResp:
@@ -72,7 +69,6 @@ func (r *raft) stepLeader(m Message) {
 	}
 }
 
-// handleAppend processes an AppendEntries RPC and replies.
 func (r *raft) handleAppend(m Message) {
 	if m.LogIndex < r.raftLog.committed {
 		// The leader is behind our commit index; tell it our commit point.
@@ -96,8 +92,6 @@ func (r *raft) handleAppend(m Message) {
 	})
 }
 
-// FindConflictByTerm walks back from index to the first entry whose term is at most term, returning that
-// index and its term — the follower's best guess at where the logs could agree.
 func (r *raft) findConflictByTerm(index, term uint64) (uint64, uint64) {
 	for index > 0 {
 		t, err := r.raftLog.term(index)
@@ -113,14 +107,11 @@ func (r *raft) findConflictByTerm(index, term uint64) (uint64, uint64) {
 	return index, 0
 }
 
-// handleHeartbeat advances the follower's commit index and echoes the
-// ReadIndex context.
 func (r *raft) handleHeartbeat(m Message) {
 	r.raftLog.commitTo(min(m.Commit, r.raftLog.lastIndex()))
 	r.send(Message{To: m.From, Type: MsgHeartbeatResp, Context: m.Context})
 }
 
-// handleSnapshot installs a received snapshot when it is ahead of the log.
 func (r *raft) handleSnapshot(m Message) {
 	if m.Snapshot == nil {
 		return
@@ -137,7 +128,6 @@ func (r *raft) handleSnapshot(m Message) {
 	}
 }
 
-// restore installs snap into the log if it is newer than what we have.
 func (r *raft) restore(snap Snapshot) bool {
 	if snap.Metadata.Index <= r.raftLog.committed {
 		return false
@@ -152,7 +142,6 @@ func (r *raft) restore(snap Snapshot) bool {
 	return true
 }
 
-// handleAppendResp processes a follower's AppendEntries reply.
 func (r *raft) handleAppendResp(m Message) {
 	pr := r.prs[m.From]
 	if pr == nil {
@@ -172,7 +161,6 @@ func (r *raft) handleAppendResp(m Message) {
 	}
 }
 
-// decrHint derives the Next index to retry from a rejection's conflict hint.
 func (r *raft) decrHint(m Message) uint64 {
 	hint := m.RejectHint
 	if m.HintTerm > 0 {
@@ -192,8 +180,6 @@ func (r *raft) decrHint(m Message) uint64 {
 	return hint
 }
 
-// HandleHeartbeatResp records a heartbeat ack, releasing any ReadIndex requests whose leadership is now
-// confirmed by a quorum, and nudges lagging followers.
 func (r *raft) handleHeartbeatResp(m Message) {
 	pr := r.prs[m.From]
 	if pr != nil && pr.Match < r.raftLog.lastIndex() {

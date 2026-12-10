@@ -10,7 +10,6 @@ import (
 	"github.com/iwang-1/parallax-kv/client"
 )
 
-// Harness is an in-process 3-node cluster.
 type harness struct {
 	servers []*Server
 	cancels []context.CancelFunc
@@ -58,7 +57,6 @@ func startHarness(t *testing.T) *harness {
 		for _, cancel := range h.cancels {
 			cancel()
 		}
-		// Give drive loops a moment to unwind their listeners.
 		time.Sleep(100 * time.Millisecond)
 	})
 	return h
@@ -78,7 +76,6 @@ func TestInProcessClusterReadWrite(t *testing.T) {
 	ctx := context.Background()
 	want := map[string]string{}
 
-	// Initial writes.
 	for i := 0; i < 20; i++ {
 		key := fmt.Sprintf("k%02d", i)
 		val := fmt.Sprintf("v%02d", i)
@@ -87,7 +84,6 @@ func TestInProcessClusterReadWrite(t *testing.T) {
 		}
 		want[key] = val
 	}
-	// Overwrite half.
 	for i := 0; i < 10; i++ {
 		key := fmt.Sprintf("k%02d", i)
 		val := fmt.Sprintf("overwrite%02d", i)
@@ -96,7 +92,6 @@ func TestInProcessClusterReadWrite(t *testing.T) {
 		}
 		want[key] = val
 	}
-	// Delete a few.
 	for i := 15; i < 20; i++ {
 		key := fmt.Sprintf("k%02d", i)
 		if _, err := c.Delete(ctx, key); err != nil {
@@ -104,7 +99,6 @@ func TestInProcessClusterReadWrite(t *testing.T) {
 		}
 		delete(want, key)
 	}
-	// CAS create + match.
 	if r, err := c.Cas(ctx, "cas-key", nil, []byte("cas-1"), true); err != nil || !r.Swapped {
 		t.Fatalf("cas create: r=%+v err=%v", r, err)
 	}
@@ -113,12 +107,10 @@ func TestInProcessClusterReadWrite(t *testing.T) {
 		t.Fatalf("cas match: r=%+v err=%v", r, err)
 	}
 	want["cas-key"] = "cas-2"
-	// CAS mismatch must not mutate.
 	if r, err := c.Cas(ctx, "cas-key", []byte("wrong"), []byte("cas-3"), false); err != nil || r.Swapped {
 		t.Fatalf("cas mismatch should not swap: r=%+v err=%v", r, err)
 	}
 
-	// Verify every expected key, and that deleted keys are gone.
 	for key, val := range want {
 		r, err := c.Get(ctx, key)
 		if err != nil {
@@ -158,8 +150,6 @@ func TestExactlyOnceRetry(t *testing.T) {
 	if r1.Version != 1 {
 		t.Fatalf("first put version = %d, want 1", r1.Version)
 	}
-	// A second distinct write advances the version to 2 (not more), showing a
-	// single apply per logical operation.
 	r2, err := c.Put(ctx, "dedup", []byte("two"))
 	if err != nil {
 		t.Fatalf("second put: %v", err)
@@ -169,14 +159,10 @@ func TestExactlyOnceRetry(t *testing.T) {
 	}
 }
 
-// putWithRetry retries a Put through a short window to absorb the initial
-// leader election at cluster startup.
 func putWithRetry(ctx context.Context, c *client.Client, key, val string) (client.PutResult, error) {
 	return putCounting(ctx, c, key, val, nil)
 }
 
-// putCounting is putWithRetry that also adds each Put attempt it makes to attempts (if non-nil). A timed-out
-// attempt can still commit later, so a retry is a real extra write for the cluster to fsync.
 func putCounting(ctx context.Context, c *client.Client, key, val string, attempts *atomic.Int64) (client.PutResult, error) {
 	deadline := time.Now().Add(10 * time.Second)
 	var last error
@@ -202,9 +188,6 @@ func putCounting(ctx context.Context, c *client.Client, key, val string, attempt
 func TestConcurrentWritesShareFsyncs(t *testing.T) {
 	h := startHarness(t)
 	ctx := context.Background()
-	// A Client is not safe for concurrent use (it owns one session sequence), so each writer gets its own.
-	// Every write is issued at once from its own writer: staggered writers (a few sequential puts each)
-	// rarely overlap on a 2-CPU runner, which made the batching measured here depend on scheduling.
 	const writers, perWriter = 256, 1
 	clients := make([]*client.Client, writers)
 	for w := range clients {
@@ -250,12 +233,8 @@ func TestConcurrentWritesShareFsyncs(t *testing.T) {
 		}
 	}
 	syncs := totalSyncs() - before
-	// Count attempts, not logical writes: on a slow runner some puts time out and are re-sent, and each re-send
-	// is another write the cluster has to fsync (a CI run took 364 fsyncs for 256 writes that way).
 	writes := uint64(attempts.Load())
 	t.Logf("%d put attempts across 3 nodes took %d WAL fsyncs (%.2f per attempt)", writes, syncs, float64(syncs)/float64(writes))
-	// Without batching, every write costs at least one fsync on the leader and one on each follower that
-	// acknowledges it: about 3 per write. Require well under one per write across the whole cluster.
 	if syncs >= writes {
 		t.Fatalf("%d put attempts took %d fsyncs; queued writes are not sharing fsyncs", writes, syncs)
 	}

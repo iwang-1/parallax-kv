@@ -2,7 +2,7 @@
 
 All numbers here were **measured on the build host and committed with their
 raw output** (`benchmarks/raw/`). This file is the single source of truth for
-every performance number quoted in the README — nothing is
+every performance number quoted in the README - nothing is
 estimated, rounded up, or carried over from a prior run.
 
 Read the methodology and the loopback caveat **before** the tables. These are
@@ -43,8 +43,8 @@ Measured on this host's WAL filesystem (median of 3 runs of n=200; raw in
 | max | 3.0–3.6 ms |
 
 A single fsync at p50 = 0.89 ms caps a naive fsync-per-entry design at
-**~1,100 writes/sec**. Group commit — fsyncing all entries in one Ready batch
-per durability barrier — is how the store exceeds that floor under concurrency
+**~1,100 writes/sec**. Group commit - fsyncing all entries in one Ready batch
+per durability barrier - is how the store exceeds that floor under concurrency
 without ever weakening durability. The UNSAFE variant below removes the fsync
 entirely to quantify exactly what that barrier costs.
 
@@ -57,7 +57,7 @@ entirely to quantify exactly what that barrier costs.
   per configuration. Tables report the **median** across the 5 reps with the
   **min–max range**.
 - **Concurrency levels**: C in {1, 8, 64, 256}.
-- **Durability**: the durable workloads (W1) run the production default —
+- **Durability**: the durable workloads (W1) run the production default -
   group-commit fsync per Ready batch. This is the only mode quoted as a
   headline number. The UNSAFE workload (W2) sets `--unsafe-no-fsync` on the nodes, which
   skips the WAL fsync; it is published **only** to show the durability cost and
@@ -104,11 +104,11 @@ The full matrix was driven by `benchmarks/raw/run_matrix.sh` (committed);
 per-cell raw output is in `benchmarks/raw/<label>_c<N>.txt`. The script has
 since been revised (error capture and a per-cell header that also records the
 repetition number), so its current revision does not emit a byte-identical
-per-cell header to the committed raw files above; the run shape it drives —
-concurrency levels, 30 s duration, 5 s warmup, keyspace, 5 reps — is
+per-cell header to the committed raw files above; the run shape it drives -
+concurrency levels, 30 s duration, 5 s warmup, keyspace, 5 reps - is
 unchanged.
 
-## [W1] Committed writes — group-commit fsync (DEFAULT, durable)
+## [W1] Committed writes - group-commit fsync (DEFAULT, durable)
 
 This is the headline durable mode. Each committed write is durable on a
 quorum before it is acknowledged.
@@ -122,14 +122,14 @@ quorum before it is acknowledged.
 
 **Reading the table.** At C=1 the write path is latency-bound: throughput is
 1/latency (1/7.29 ms ≈ 137 writes/sec, matching the measured 138). Each write
-pays at least two WAL fsyncs — the leader fsyncs before sending, then the
-follower fsyncs before responding — plus a replication round trip. At the
+pays at least two WAL fsyncs - the leader fsyncs before sending, then the
+follower fsyncs before responding - plus a replication round trip. At the
 measured 0.89 ms fsync p50 that is a ~1.8 ms floor, so it is a lower bound on
 the 7.29 ms, not a full account of it; the remainder is not attributed to a
 specific cost here because these runs did not break the request down further.
 As concurrency rises,
 group commit batches many clients' entries into one fsync per Ready, so
-throughput climbs to a **plateau of ~270–285 writes/sec** — the point where the
+throughput climbs to a **plateau of ~270–285 writes/sec** - the point where the
 single-fsync-per-batch serialization on the leader is the ceiling. Past the C=8
 knee, added concurrency buys almost no throughput and only inflates latency
 (p99 grows from 41 ms to ~1 s as 256 clients queue behind the same fsync
@@ -138,7 +138,7 @@ at 41 ms p99. The peak throughput point is C=256 at 285 writes/sec, but its p99
 of ~1 s makes it a throughput-ceiling demonstration, not a healthy operating
 point.
 
-## [W2] Committed writes — fsync DISABLED (UNSAFE — durability cost only)
+## [W2] Committed writes - fsync DISABLED (UNSAFE - durability cost only)
 
 **UNSAFE. Not a real operating mode.** Nodes ran with `--unsafe-no-fsync`,
 which skips the WAL durability barrier: a crash can lose acknowledged writes.
@@ -154,14 +154,14 @@ Published solely to quantify what group-commit fsync costs.
 **The narrative.** With the fsync removed, the C=1 write latency floor collapses
 from a 7.29 ms median p50 to a 0.26 ms median p50, and single-client
 throughput jumps from 138 to
-~3,660 writes/sec. Peak UNSAFE throughput is ~4,860 writes/sec at C=8 — about
+~3,660 writes/sec. Peak UNSAFE throughput is ~4,860 writes/sec at C=8 - about
 **18x the durable ceiling at the same concurrency** (272 → 4,862). That gap is
 exactly the price of durability, and it is why the design fights for it with
 group commit rather than by dropping the fsync. (UNSAFE throughput *falls* past
 C=8 because with the fsync gone the bottleneck moves to the single-goroutine
 drive loop and gRPC handling, which more concurrent clients only contend on.)
 
-## [R1] Linearizable reads — ReadIndex
+## [R1] Linearizable reads - ReadIndex
 
 Reads go through ReadIndex: the leader records its commit index, confirms it is
 still leader via a heartbeat quorum round, then serves once its applied index
@@ -176,10 +176,10 @@ read still costs one heartbeat-quorum confirmation round.
 | 256 | 11,144 | 11,128–11,191 | 22.5 ms | 27.0 ms |
 
 Reads are ~33x the durable write rate at C=1 (no fsync, no log append) and
-plateau near **~11,100 reads/sec** — the ReadIndex confirmation round and the
+plateau near **~11,100 reads/sec** - the ReadIndex confirmation round and the
 single-goroutine drive loop are the ceiling. p99 stays sub-30 ms even at C=256.
 
-## [W3] Committed writes — batched drive loop (DEFAULT since this change)
+## [W3] Committed writes - batched drive loop (DEFAULT since this change)
 
 **Correction to the [W1] reading above.** The [W1] runs predate input batching:
 the drive loop then drained after every client request and every peer message,
@@ -229,7 +229,7 @@ overflowed and dropped batches including heartbeats, and followers started
 elections. Proposing each group of writes as one message fixed it; the table
 above is the fixed version.
 
-## [W4] Log compaction — disk use and recovery time
+## [W4] Log compaction - disk use and recovery time
 
 `parallaxd --snapshot-entries N` snapshots every N applied entries and deletes
 the WAL segments and older snapshot files it covers (docs/DESIGN_NOTES.md §10).
@@ -264,6 +264,6 @@ same within run-to-run noise.
 - **Durable write throughput, pre-batching ([W1])**: quote the **knee, C=8**: 272
   committed writes/sec at 40.7 ms p99 (durable, group-commit fsync). If instead
   the peak-throughput figure is preferred, it is 285 writes/sec at C=256, but its
-  ~1 s p99 must be disclosed alongside it — the knee is the more honest number.
+  ~1 s p99 must be disclosed alongside it - the knee is the more honest number.
 - All numbers above are medians of 5x 30 s runs with 0 errors; raw output is in
   `benchmarks/raw/`.

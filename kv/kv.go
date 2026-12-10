@@ -8,8 +8,7 @@ import (
 	"sort"
 )
 
-// ValueRecord is the stored value for a key. Version increments on every successful mutation of the key
-// (starting at 1) and is returned to clients for observability; cas compares by value bytes, not version.
+// ValueRecord is the stored value for a key.
 type ValueRecord struct {
 	Value   []byte
 	Version uint64
@@ -22,8 +21,7 @@ type Session struct {
 	LastResult Result
 }
 
-// StateMachine is the KV store plus session table. It is not safe for concurrent use; the apply loop
-// serializes access (reads under ReadIndex are also funneled through the apply-loop owner).
+// StateMachine is the KV store plus session table.
 type StateMachine struct {
 	data     map[string]ValueRecord
 	sessions map[uint64]Session
@@ -54,7 +52,6 @@ func (m *StateMachine) Apply(cmd Command) Result {
 	return res.clone()
 }
 
-// Execute performs cmd against the store, unconditionally (dedup has already been resolved by Apply).
 func (m *StateMachine) execute(cmd Command) Result {
 	switch cmd.Op {
 	case OpGet:
@@ -109,7 +106,6 @@ func (m *StateMachine) cas(cmd Command) Result {
 	return Result{Status: StatusOK, Version: rec.Version}
 }
 
-// clone returns a copy of r whose Value does not alias r's.
 func (r Result) clone() Result {
 	r.Value = bytes.Clone(r.Value)
 	return r
@@ -121,7 +117,6 @@ func (m *StateMachine) Read(key string) Result {
 	return m.get(key)
 }
 
-// snapshotEncodingVersion is the first byte of every snapshot payload.
 const snapshotEncodingVersion byte = 1
 
 // Snapshot serializes the full state (data + sessions) deterministically: identical states produce
@@ -160,7 +155,6 @@ func (m *StateMachine) Snapshot() ([]byte, error) {
 }
 
 // Restore replaces the state machine's contents from a Snapshot payload.
-// On error the state machine is left unchanged.
 func (m *StateMachine) Restore(snapshot []byte) error {
 	d := &decoder{buf: snapshot}
 	version, err := d.byte()

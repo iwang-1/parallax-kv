@@ -6,13 +6,11 @@ import (
 	"github.com/iwang-1/parallax-kv/raft"
 )
 
-// Network is the simulated message fabric.
 type network struct {
 	cfg NetworkConfig
 	rng *rand.Rand
 
-	// Partition assigns each node to a partition group. Two nodes can exchange messages only if they share a
-	// group id.
+	// Partition assigns each node to a partition group.
 	partition map[uint64]int
 
 	hook MessageHook
@@ -22,8 +20,6 @@ func newNetwork(cfg NetworkConfig, rng *rand.Rand) *network {
 	return &network{cfg: cfg, rng: rng}
 }
 
-// Connected reports whether from and to are in the same partition group (and therefore able to exchange
-// messages).
 func (n *network) connected(from, to uint64) bool {
 	if n.partition == nil {
 		return true
@@ -31,8 +27,6 @@ func (n *network) connected(from, to uint64) bool {
 	return n.partition[from] == n.partition[to]
 }
 
-// SetPartition installs a grouping. groups is a list of node-id slices; each slice becomes one isolated
-// group.
 func (n *network) setPartition(groups [][]uint64) {
 	if len(groups) == 0 {
 		n.partition = nil
@@ -47,11 +41,8 @@ func (n *network) setPartition(groups [][]uint64) {
 	n.partition = p
 }
 
-// heal removes all partitions.
 func (n *network) heal() { n.partition = nil }
 
-// Delivery is the outcome of routing one message: whether to deliver it, after what delay, and whether to
-// schedule a duplicate (with its own independently drawn delay).
 type delivery struct {
 	deliver   bool
 	delay     VirtualTime
@@ -59,8 +50,6 @@ type delivery struct {
 	dupDelay  VirtualTime
 }
 
-// Route decides the fate of one message. It draws from the rng in a fixed order — drop, then delay, then
-// duplicate, then hook adjustments — so the consumed random sequence is a deterministic function of the message stream.
 func (n *network) route(from, to uint64, m raft.Message) delivery {
 	if !n.connected(from, to) {
 		return delivery{deliver: false}
@@ -76,8 +65,7 @@ func (n *network) route(from, to uint64, m raft.Message) delivery {
 		d.dupDelay = n.drawDelay()
 	}
 
-	// Scenario hook runs last and can override the distributions. It must
-	// be deterministic (no wall clock, no private RNG).
+	// Scenario hook runs last and can override the distributions.
 	if n.hook != nil {
 		v := n.hook(from, to, m)
 		if v.Drop {
@@ -100,8 +88,6 @@ func (n *network) route(from, to uint64, m raft.Message) delivery {
 	return d
 }
 
-// DrawDelay returns a uniform delay in [DelayMin, DelayMax]. When the bounds are equal (or inverted) the
-// delay is fixed at DelayMin, consuming no randomness so degenerate configs keep the rng stream stable.
 func (n *network) drawDelay() VirtualTime {
 	if n.cfg.DelayMax <= n.cfg.DelayMin {
 		return n.cfg.DelayMin

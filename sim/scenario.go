@@ -31,7 +31,6 @@ var ScenarioNames = []string{
 	"snapshot-under-partition",
 }
 
-// scenarios is the registry keyed by name.
 var scenarios = map[string]Scenario{
 	"partition-leader": {
 		Name:   "partition-leader",
@@ -137,15 +136,10 @@ func NewScenario(name string, seed uint64) (*Simulator, error) {
 	return s, nil
 }
 
-// --- fault scheduling helpers -------------------------------------------
-
-// ScheduleFault schedules fn as a nemesis event after the given delay.
 func (s *Simulator) scheduleFault(after VirtualTime, fn func()) {
 	s.schedule(after, "", 0, "", fn)
 }
 
-// drawDur returns a duration uniform in [lo, hi], drawing from the run RNG.
-// When the bounds are degenerate it returns lo and consumes no randomness.
 func (s *Simulator) drawDur(lo, hi VirtualTime) VirtualTime {
 	if hi <= lo {
 		return lo
@@ -153,8 +147,6 @@ func (s *Simulator) drawDur(lo, hi VirtualTime) VirtualTime {
 	return lo + VirtualTime(s.rng.Int63n(int64(hi-lo)+1))
 }
 
-// liveLeader returns the id of the current live leader, or 0 if none. Iterates
-// peers in ascending id order (deterministic; never a map).
 func (s *Simulator) liveLeader() uint64 {
 	for _, id := range s.peers {
 		ns := s.nodes[id]
@@ -168,8 +160,6 @@ func (s *Simulator) liveLeader() uint64 {
 	return 0
 }
 
-// aLiveFollower returns the id of some live node that is not the current
-// leader, or 0 if none. Iterates peers in ascending order (deterministic).
 func (s *Simulator) aLiveFollower() uint64 {
 	lead := s.liveLeader()
 	for _, id := range s.peers {
@@ -184,7 +174,6 @@ func (s *Simulator) aLiveFollower() uint64 {
 	return 0
 }
 
-// liveNodes returns the ids of all currently up nodes in ascending order.
 func (s *Simulator) liveNodes() []uint64 {
 	var out []uint64
 	for _, id := range s.peers {
@@ -196,13 +185,8 @@ func (s *Simulator) liveNodes() []uint64 {
 	return out
 }
 
-// quorum is the majority size for the cluster.
 func (s *Simulator) quorum() int { return len(s.peers)/2 + 1 }
 
-// --- scenario arm functions ---------------------------------------------
-
-// ArmPartitionLeader repeatedly isolates the current leader into a singleton partition, holds it for a
-// spell.
 func armPartitionLeader(s *Simulator) {
 	var cycle func()
 	cycle = func() {
@@ -229,8 +213,6 @@ func armPartitionLeader(s *Simulator) {
 	s.scheduleFault(s.drawDur(300*Millisecond, 700*Millisecond), cycle)
 }
 
-// ArmPartitionRandomHalf repeatedly isolates a random minority subset of nodes from the rest, holds, heals,
-// and re-arms.
 func armPartitionRandomHalf(s *Simulator) {
 	var cycle func()
 	cycle = func() {
@@ -272,8 +254,6 @@ func armPartitionRandomHalf(s *Simulator) {
 	s.scheduleFault(s.drawDur(300*Millisecond, 700*Millisecond), cycle)
 }
 
-// ArmCrashLeaderLoop repeatedly crashes the current leader, holds it down for a downtime window, restarts
-// it (recovering its durable state), waits a gap, and crashes the next leader.
 func armCrashLeaderLoop(s *Simulator) {
 	var cycle func()
 	cycle = func() {
@@ -295,8 +275,6 @@ func armCrashLeaderLoop(s *Simulator) {
 	s.scheduleFault(s.drawDur(300*Millisecond, 700*Millisecond), cycle)
 }
 
-// ArmMixedChaos layers everything: a lossy, duplicating, reordering network (from the scenario config) plus
-// interleaved leader partitions and leader crashes.
 func armMixedChaos(s *Simulator) {
 	var partitionCycle, crashCycle func()
 
@@ -337,8 +315,6 @@ func armMixedChaos(s *Simulator) {
 	s.scheduleFault(s.drawDur(300*Millisecond, 700*Millisecond), partitionCycle)
 }
 
-// ArmSnapshotUnderPartition isolates a single follower into a minority partition and holds it there for a
-// long window while the majority keeps committing and compacting (SnapshotEntries is small in this scenario's config).
 func armSnapshotUnderPartition(s *Simulator) {
 	var cycle func()
 	cycle = func() {

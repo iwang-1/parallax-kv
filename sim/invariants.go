@@ -7,7 +7,6 @@ import (
 	"github.com/iwang-1/parallax-kv/raft"
 )
 
-// Invariants holds the safety checks the simulator runs after every step.
 type invariants struct {
 	peers []uint64
 	// leaderByTerm remembers the leader seen for each term to detect a
@@ -30,20 +29,16 @@ type invariants struct {
 	committedVersion uint64
 	// LeaderCheckState memoizes the inputs at which each leader last satisfied leader completeness.
 	leaderCheckState map[uint64]leaderCheck
-	// LastStructural is an exact per-node observation. Unlike a hash over log lengths and tail signatures,
-	// storage generations cannot hide an interior same-length rewrite.
+	// LastStructural is an exact per-node observation.
 	lastStructural []structuralState
 }
 
-// leaderCheck is the memo key for a leader-completeness pass: the inputs that
-// fully determine its outcome.
 type leaderCheck struct {
 	generation       uint64
 	committedVersion uint64
 	term             uint64
 }
 
-// logMark is a compact fingerprint of a committed or durable log entry.
 type logMark struct {
 	term       uint64
 	digest     uint64
@@ -64,8 +59,6 @@ type structuralState struct {
 	leaderTerm      uint64
 }
 
-// DurableCache is reused only for an exact simulator-observed storage generation. It also carries snapshot
-// metadata used to distinguish a truly missing entry from one compacted into the snapshot.
 type durableCache struct {
 	generation    uint64
 	marks         map[uint64]logMark
@@ -85,8 +78,6 @@ func newInvariants(peers []uint64) *invariants {
 	}
 }
 
-// Check runs all invariants against the current cluster state. Election safety is cheap and runs every
-// step.
 func (iv *invariants) check(now VirtualTime, nodes map[uint64]*nodeState) error {
 	if err := iv.checkElectionSafety(nodes); err != nil {
 		return fmt.Errorf("at t=%d: %w", now, err)
@@ -166,7 +157,6 @@ func (iv *invariants) checkElectionSafety(nodes map[uint64]*nodeState) error {
 	return nil
 }
 
-// LeaderTerm returns the node's current raft term, the term it leads while in StateLeader.
 func leaderTerm(ns *nodeState) uint64 {
 	if ns == nil || ns.crashed || ns.node == nil {
 		return 0
@@ -174,11 +164,7 @@ func leaderTerm(ns *nodeState) uint64 {
 	return ns.node.Term()
 }
 
-// CheckAppliedPrefix asserts that no two nodes applied different entries at the same index: for every pair,
-// at each index both have applied, the (term, data digest) must match.
 func (iv *invariants) checkAppliedPrefix(nodes map[uint64]*nodeState) error {
-	// Build, per index, the first (term, digest) seen and which node set
-	// it, iterating peers in sorted order for a stable error message.
 	type mark struct {
 		term   uint64
 		digest uint64
@@ -205,8 +191,6 @@ func (iv *invariants) checkAppliedPrefix(nodes map[uint64]*nodeState) error {
 	return nil
 }
 
-// durableMarks returns a generation-cached view of a node's durable entries
-// and snapshot boundary. A crashed node's storage still participates.
 func (iv *invariants) durableMarks(ns *nodeState, id uint64) (*durableCache, error) {
 	if ns == nil || ns.storage == nil {
 		return &durableCache{marks: make(map[uint64]logMark)}, nil
@@ -252,8 +236,6 @@ func (iv *invariants) durableMarks(ns *nodeState, id uint64) (*durableCache, err
 	return view, nil
 }
 
-// CheckLogMatching asserts the Log Matching Property across durable logs: if two nodes hold an entry at the
-// same (index, term) it must be the identical command, and no two nodes hold different data at the same.
 func (iv *invariants) checkLogMatching(nodes map[uint64]*nodeState) error {
 	seen := make(map[uint64]logMark)
 	snapshots := make(map[uint64]logMark)
@@ -296,8 +278,6 @@ func (iv *invariants) checkLogMatching(nodes map[uint64]*nodeState) error {
 	return nil
 }
 
-// CheckLeaderCompleteness asserts the Leader Completeness Property: every durably committed entry must be
-// present and unchanged in every later leader.
 func (iv *invariants) checkLeaderCompleteness(nodes map[uint64]*nodeState) error {
 	// Fold newly persisted commit advances into the run-wide authority.
 	for _, id := range iv.peers {
@@ -363,8 +343,7 @@ func (iv *invariants) checkLeaderCompleteness(nodes map[uint64]*nodeState) error
 	}
 	indexes := iv.sortedCommitted
 
-	// Check each live leader. Filtering by the term in which the commit was persisted avoids holding a stale
-	// lower-term leader responsible for a commitment made only after a higher-term leader took over.
+	// Check each live leader.
 	for _, id := range iv.peers {
 		ns := nodes[id]
 		if ns == nil || ns.crashed || ns.node == nil || ns.node.State() != raft.StateLeader {

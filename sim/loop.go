@@ -10,8 +10,6 @@ import (
 // This file holds the core drive loop the simulator runs for each node: constructing the node, ticking it,
 // draining Ready batches (persist -> send -> apply -> Advance), and delivering messages.
 
-// StartNode (re)constructs the volatile half of a node from its durable storage. It is called on initial
-// build and on Restart; the storage is created once (in newWith) and reused so persisted state survives crashes.
 func (s *Simulator) startNode(ns *nodeState) error {
 	cfg := raft.Config{
 		ID:             ns.id,
@@ -42,14 +40,11 @@ func (s *Simulator) startNode(ns *nodeState) error {
 	return nil
 }
 
-// nextSeq returns the next event sequence number (the tie-breaker that
-// makes same-time events dispatch in insertion order).
 func (s *Simulator) nextSeq() uint64 {
 	s.seq++
 	return s.seq
 }
 
-// schedule pushes an action onto the queue at time s.now+after.
 func (s *Simulator) schedule(after VirtualTime, kind string, node uint64, detail string, action func()) {
 	s.queue.push(&event{
 		at:     s.now + after,
@@ -61,8 +56,6 @@ func (s *Simulator) schedule(after VirtualTime, kind string, node uint64, detail
 	})
 }
 
-// ScheduleTick schedules the next logical tick for a node. Ticks re-arm themselves for as long as the node
-// is up; a crashed node's tick is a no-op and does not re-arm (Restart re-arms it).
 func (s *Simulator) scheduleTick(id uint64, after VirtualTime) {
 	s.schedule(after, "tick", id, "", func() {
 		ns := s.nodes[id]
@@ -75,7 +68,6 @@ func (s *Simulator) scheduleTick(id uint64, after VirtualTime) {
 	})
 }
 
-// step feeds a message into a live node and drains the resulting outputs.
 func (s *Simulator) step(ns *nodeState, m raft.Message) {
 	if ns.crashed || ns.node == nil {
 		return
@@ -86,8 +78,6 @@ func (s *Simulator) step(ns *nodeState, m raft.Message) {
 	s.drain(ns)
 }
 
-// Drain processes all pending Ready batches for a node, enforcing the persist-before-send ordering the
-// core's contract requires: 1. persist HardState / Entries / Snapshot durably.
 func (s *Simulator) drain(ns *nodeState) {
 	if ns.crashed || ns.node == nil {
 		return
@@ -95,8 +85,7 @@ func (s *Simulator) drain(ns *nodeState) {
 	for ns.node.HasReady() {
 		rd := ns.node.Ready()
 
-		// (1) Persist. Order matters: snapshot compacts the log prefix, then new entries extend it, then the hard
-		// state records term/vote/commit.
+		// (1) Persist.
 		if rd.Snapshot != nil {
 			if err := ns.storage.ApplySnapshot(*rd.Snapshot); err != nil {
 				s.fail(fmt.Errorf("node %d ApplySnapshot: %w", ns.id, err))
@@ -116,8 +105,7 @@ func (s *Simulator) drain(ns *nodeState) {
 			}
 		}
 
-		// (2) Send. Persistence above is durable before any message that
-		// depends on it leaves the node.
+		// (2) Send.
 		for _, m := range rd.Messages {
 			s.sendMessage(ns.id, m)
 		}
@@ -150,8 +138,6 @@ func (s *Simulator) drain(ns *nodeState) {
 	}
 }
 
-// MaybeCompact snapshots ns's state machine and truncates its log prefix once the applied index has
-// advanced Config.SnapshotEntries past the last snapshot.
 func (s *Simulator) maybeCompact(ns *nodeState) {
 	if s.cfg.SnapshotEntries == 0 || ns.crashed || ns.sm == nil {
 		return
@@ -189,8 +175,6 @@ func (s *Simulator) maybeCompact(ns *nodeState) {
 	s.recordControl("compact", ns.id, fmt.Sprintf("index=%d term=%d", ns.applied, term))
 }
 
-// ApplyEntry applies one committed entry to the node's state machine and records it for the applied-prefix
-// invariant.
 func (s *Simulator) applyEntry(ns *nodeState, e raft.Entry) {
 	if e.Index <= ns.applied {
 		return // already applied (e.g. replayed after restart)
@@ -212,7 +196,6 @@ func (s *Simulator) applyEntry(ns *nodeState, e raft.Entry) {
 	s.servePendingReads(ns)
 }
 
-// fail latches the first fatal simulator error, tagged with the replay seed.
 func (s *Simulator) fail(err error) {
 	if s.firstErr == nil {
 		s.firstErr = s.withReplay(err)

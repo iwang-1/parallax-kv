@@ -6,11 +6,8 @@ import (
 	"github.com/iwang-1/parallax-kv/kv"
 )
 
-// This file holds the deterministic random draws the workload makes. Every draw goes through the
-// simulator's single seeded rng, in event order, so the whole workload is reproducible from the seed.
+// This file holds the deterministic random draws the workload makes.
 
-// GenCommand builds the next command for a client: an operation type drawn from the configured mix, a key
-// drawn from the key space, and a value derived deterministically from (client, seq) so payloads are stable.
 func (s *Simulator) genCommand(c *client) kv.Command {
 	w := s.cfg.Workload
 	key := s.drawKey()
@@ -36,8 +33,6 @@ func (s *Simulator) genCommand(c *client) kv.Command {
 	return cmd
 }
 
-// ValueFor returns a deterministic value payload for a client's current operation. It embeds (client, seq)
-// so distinct writes carry distinct bytes, which makes linearization histories easier to diagnose.
 func (s *Simulator) valueFor(c *client) []byte {
 	b := make([]byte, 0, 24)
 	b = append(b, "v-"...)
@@ -47,8 +42,6 @@ func (s *Simulator) valueFor(c *client) []byte {
 	return b
 }
 
-// DrawKey picks a key uniformly from a small keyspace. A small keyspace concentrates contention, which is
-// what makes linearizability checking interesting.
 func (s *Simulator) drawKey() string {
 	n := s.cfg.Workload.Keys
 	if n <= 1 {
@@ -57,8 +50,6 @@ func (s *Simulator) drawKey() string {
 	return "k" + strconv.Itoa(s.rng.Intn(n))
 }
 
-// DrawThink returns a think time uniform in [ThinkMin, ThinkMax]. When the bounds are unset or degenerate
-// it falls back to one tick interval so clients still make progress without consuming randomness.
 func (s *Simulator) drawThink() VirtualTime {
 	lo, hi := s.cfg.Workload.ThinkMin, s.cfg.Workload.ThinkMax
 	if hi <= lo {
@@ -71,7 +62,6 @@ func (s *Simulator) drawThink() VirtualTime {
 	return lo + VirtualTime(s.rng.Int63n(span+1))
 }
 
-// RetryTimeout is how long a client waits for an outstanding op before resubmitting it.
 func (s *Simulator) retryTimeout() VirtualTime {
 	return VirtualTime(s.cfg.ElectionTicks*4) * s.cfg.TickEvery
 }

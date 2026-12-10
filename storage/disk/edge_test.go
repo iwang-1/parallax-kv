@@ -33,7 +33,6 @@ func TestAppendGapReturnsUnavailable(t *testing.T) {
 	s := mustOpen(t, dir)
 	defer s.Close()
 	s.AppendEntries([]raft.Entry{mkEntry(1, 1, "a")})
-	// Index 3 leaves a hole at 2.
 	if err := s.AppendEntries([]raft.Entry{mkEntry(3, 1, "c")}); !errors.Is(err, raft.ErrUnavailable) {
 		t.Fatalf("gap append err = %v, want ErrUnavailable", err)
 	}
@@ -72,8 +71,6 @@ func TestAppendPrefixBelowSnapshotDropped(t *testing.T) {
 	if err := s.ApplySnapshot(raft.Snapshot{Metadata: raft.SnapshotMetadata{Index: 2, Term: 1}}); err != nil {
 		t.Fatal(err)
 	}
-	// Re-append entries [2,3,4]: index 2 is covered by the snapshot and must
-	// be dropped, leaving a contiguous log with 3 overwritten and 4 added.
 	if err := s.AppendEntries([]raft.Entry{mkEntry(2, 1, "b"), mkEntry(3, 2, "C"), mkEntry(4, 2, "d")}); err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +135,6 @@ func TestDecodeTornBodies(t *testing.T) {
 	if _, err := decodeHardState([]byte{1, 2, 3}); err != errTornFrame {
 		t.Fatalf("short hardstate body err = %v, want errTornFrame", err)
 	}
-	// Entry whose declared dataLen disagrees with the body length.
 	bad := encodeEntry(mkEntry(1, 1, "abc"))[1:]
 	bad = bad[:len(bad)-1] // drop a data byte without fixing dataLen
 	if _, err := decodeEntry(bad); err != errTornFrame {

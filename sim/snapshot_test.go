@@ -5,8 +5,6 @@ import (
 	"testing"
 )
 
-// CountInstallSnapshot returns how many MsgInstallSnapshot deliveries the trace recorded (the deliver
-// detail is the rendered message, which begins with the message type name).
 func countInstallSnapshot(trace []TraceEvent) int {
 	n := 0
 	for _, e := range trace {
@@ -17,8 +15,6 @@ func countInstallSnapshot(trace []TraceEvent) int {
 	return n
 }
 
-// SnapshotConfig is a low-fault config that enables aggressive compaction: a small SnapshotEntries
-// threshold so nodes snapshot and truncate their logs repeatedly over a short run, exercising the compaction +.
 func snapshotConfig(seed uint64) Config {
 	c := smokeConfig(seed)
 	c.SnapshotEntries = 8
@@ -36,8 +32,6 @@ func TestSnapshotCompaction(t *testing.T) {
 		t.Fatalf("run: %v", err)
 	}
 
-	// (1) Some node truncated its log: FirstIndex advanced beyond 1, meaning a
-	// prefix now lives only in a snapshot.
 	maxFirst := uint64(1)
 	for _, id := range s.peers {
 		ns := s.nodes[id]
@@ -52,7 +46,6 @@ func TestSnapshotCompaction(t *testing.T) {
 		t.Fatal("no node compacted its log (FirstIndex never advanced past 1)")
 	}
 
-	// (2) A workload ran and (3) it was linearizable.
 	if got := len(s.History().Operations()); got == 0 {
 		t.Fatal("no client operations completed; the check would be vacuous")
 	}
@@ -70,13 +63,10 @@ func TestSnapshotRestartRestore(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	// Let the cluster elect, replicate, and compact.
 	if err := s.RunUntil(4 * Second); err != nil {
 		t.Fatalf("pre-crash run: %v", err)
 	}
 
-	// Pick a node that has actually compacted (snapshot index > 0), so restart
-	// is forced to restore from the snapshot rather than a full log replay.
 	var target uint64
 	var snapIndex uint64
 	for _, id := range s.peers {
@@ -93,8 +83,6 @@ func TestSnapshotRestartRestore(t *testing.T) {
 		t.Fatal("no node produced a snapshot to restore from")
 	}
 
-	// Crash and restart it: startNode must rebuild the state machine from the
-	// snapshot and set applied to the snapshot index.
 	s.Crash(target)
 	s.Restart(target)
 	if s.Err() != nil {
@@ -105,8 +93,6 @@ func TestSnapshotRestartRestore(t *testing.T) {
 			target, ns.applied, snapIndex)
 	}
 
-	// Continue running: the restored node must rejoin and the cluster must stay
-	// safe and linearizable through further compaction and workload.
 	if err := s.RunUntil(8 * Second); err != nil {
 		t.Fatalf("post-restart run: %v", err)
 	}
@@ -121,8 +107,6 @@ func TestSnapshotRestartRestore(t *testing.T) {
 // held down while the leader keeps committing and compacting, so the leader discards.
 func TestInstallSnapshotCatchUp(t *testing.T) {
 	c := snapshotConfig(3)
-	// Clean network so the flow is crisp and the follower falls behind purely
-	// because it is down, not because of drops.
 	c.Net.DropRate = 0
 	c.Net.DupRate = 0
 	s, err := New(c)
@@ -130,7 +114,6 @@ func TestInstallSnapshotCatchUp(t *testing.T) {
 		t.Fatalf("New: %v", err)
 	}
 
-	// Let a leader emerge and commit a little.
 	if err := s.RunUntil(1 * Second); err != nil {
 		t.Fatalf("warmup run: %v", err)
 	}
@@ -139,15 +122,11 @@ func TestInstallSnapshotCatchUp(t *testing.T) {
 		t.Fatal("no live follower to crash")
 	}
 
-	// Crash the follower and keep it down while the leader commits and compacts
-	// well past the follower's log.
 	s.Crash(victim)
 	if err := s.RunUntil(6 * Second); err != nil {
 		t.Fatalf("down-window run: %v", err)
 	}
 
-	// The leader must have compacted past index 1 (else there is nothing to
-	// force a snapshot); confirm some live node discarded a log prefix.
 	compacted := false
 	for _, id := range s.peers {
 		ns := s.nodes[id]
@@ -162,8 +141,6 @@ func TestInstallSnapshotCatchUp(t *testing.T) {
 		t.Fatal("no live node compacted while the follower was down; cannot force InstallSnapshot")
 	}
 
-	// Restart the follower: it needs entries the leader no longer holds, so the
-	// leader must catch it up with an InstallSnapshot.
 	s.Restart(victim)
 	if s.Err() != nil {
 		t.Fatalf("restart: %v", s.Err())
@@ -172,13 +149,10 @@ func TestInstallSnapshotCatchUp(t *testing.T) {
 		t.Fatalf("catch-up run: %v", err)
 	}
 
-	// (1) An InstallSnapshot was actually delivered.
 	if n := countInstallSnapshot(s.Trace()); n == 0 {
 		t.Fatal("expected at least one InstallSnapshot delivery, saw none")
 	}
 
-	// (2) The restarted follower caught up to near the cluster frontier: its applied index reached at least
-	// the leader's snapshot index (it installed the snapshot) and it advanced beyond it.
 	frontier := uint64(0)
 	for _, id := range s.peers {
 		ns := s.nodes[id]
@@ -197,7 +171,6 @@ func TestInstallSnapshotCatchUp(t *testing.T) {
 		t.Fatalf("victim %d applied=%d lags far behind frontier=%d after catch-up", victim, vns.applied, frontier)
 	}
 
-	// (3) Still linearizable.
 	if err := s.CheckLinearizability(); err != nil {
 		t.Fatalf("linearizability after InstallSnapshot: %v", err)
 	}

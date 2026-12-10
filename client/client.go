@@ -15,11 +15,8 @@ import (
 	"github.com/iwang-1/parallax-kv/proto/kvpb"
 )
 
-// ClientIDCounter hands out client session IDs.
 var clientIDCounter = randomIDBase()
 
-// randomIDBase returns a random session-ID base in the high 48 bits, leaving
-// the low 16 bits for the per-process counter.
 func randomIDBase() uint64 {
 	var b [8]byte
 	if _, err := cryptorand.Read(b[:]); err != nil {
@@ -28,8 +25,7 @@ func randomIDBase() uint64 {
 	return (binary.BigEndian.Uint64(b[:]) & 0xFFFFFFFFFFFF) << 16
 }
 
-// Client is a leader-chasing KV client. It is safe for use by one goroutine
-// at a time (closed-loop); create one Client per concurrent caller.
+// Client is a leader-chasing KV client.
 type Client struct {
 	clientID uint64
 	seq      uint64
@@ -74,14 +70,11 @@ func (c *Client) Close() {
 	}
 }
 
-// header returns the next request header, advancing the client's sequence.
 func (c *Client) header() *kvpb.RequestHeader {
 	c.seq++
 	return &kvpb.RequestHeader{ClientId: c.clientID, Seq: c.seq}
 }
 
-// advanceLeader moves the leader pointer toward a redirect hint (by address
-// if provided) or round-robins to the next node.
 func (c *Client) advanceLeader(addr string) {
 	if addr != "" {
 		if idx, ok := c.byAddr[addr]; ok {
@@ -92,10 +85,6 @@ func (c *Client) advanceLeader(addr string) {
 	c.leader = (c.leader + 1) % len(c.stubs)
 }
 
-// redirect follows a not-leader reply and reports false if ctx ended while waiting. A reply that names a
-// leader is retried at once. A reply with no leader hint means the cluster is mid-election, so it backs off
-// the way an RPC error does; retrying immediately would burn every attempt in microseconds and fail a call
-// that a normal re-election (a few hundred milliseconds) would have let through.
 func (c *Client) redirect(ctx context.Context, hdr *kvpb.ResponseHeader, try int) bool {
 	c.advanceLeader(hdr.GetLeaderAddr())
 	if hdr.GetLeaderAddr() == "" {
@@ -207,8 +196,7 @@ type CasResult struct {
 	Version uint64
 }
 
-// Cas sets key to value iff its current value equals expect. A nil expect
-// with expectAbsent means "iff the key does not exist".
+// Cas sets key to value iff its current value equals expect.
 func (c *Client) Cas(ctx context.Context, key string, expect, value []byte, expectAbsent bool) (CasResult, error) {
 	h := c.header()
 	var last error
@@ -242,8 +230,6 @@ func (c *Client) Cas(ctx context.Context, key string, expect, value []byte, expe
 	return CasResult{}, last
 }
 
-// SleepBackoff waits a short, capped interval between retries (used only on hard RPC errors, e.g. a node
-// down mid-failover).
 func sleepBackoff(ctx context.Context, try int) bool {
 	d := time.Duration(10*(try+1)) * time.Millisecond
 	if d > 200*time.Millisecond {

@@ -7,14 +7,11 @@ import (
 	"github.com/iwang-1/parallax-kv/proto/kvpb"
 )
 
-// KvService adapts the drive loop to the client-facing KVService gRPC API.
 type kvService struct {
 	kvpb.UnimplementedKVServiceServer
 	s *Server
 }
 
-// redirectHeader builds the response header for a not-leader answer,
-// resolving the leader's client address from the server's ClientAddrs map.
 func (k *kvService) redirectHeader(leaderID uint64) *kvpb.ResponseHeader {
 	h := &kvpb.ResponseHeader{NotLeader: true, LeaderId: leaderID}
 	if addr, ok := k.s.cfg.ClientAddrs[leaderID]; ok {
@@ -83,8 +80,7 @@ func (k *kvService) Cas(ctx context.Context, req *kvpb.CasRequest) (*kvpb.CasRes
 		Key:      req.GetKey(),
 		Value:    req.GetValue(),
 	}
-	// Expect_absent selects the create-if-absent variant (nil Expect); an explicit Expect otherwise. A
-	// present, non-nil Expect and expect_absent are mutually exclusive on the wire; expect_absent wins if both set.
+	// Expect_absent selects the create-if-absent variant (nil Expect); an explicit Expect otherwise.
 	if !req.GetExpectAbsent() {
 		// Preserve nil-vs-empty: an empty non-nil Expect means "current value
 		// must be empty bytes", distinct from create-if-absent.

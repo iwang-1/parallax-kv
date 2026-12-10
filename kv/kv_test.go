@@ -9,8 +9,6 @@ import (
 	"testing"
 )
 
-// stateHash is the test's notion of "state hash": SHA-256 of the
-// deterministic snapshot encoding.
 func stateHash(t *testing.T, m *StateMachine) [32]byte {
 	t.Helper()
 	snap, err := m.Snapshot()
@@ -56,7 +54,6 @@ func TestPutGetDelete(t *testing.T) {
 		t.Fatalf("Delete absent: got status %d, want StatusNotFound", res.Status)
 	}
 
-	// Recreating a deleted key restarts its version at 1.
 	res = m.Apply(Command{ClientID: 1, Seq: 7, Op: OpPut, Key: "a", Value: []byte("v3")})
 	if res.Status != StatusOK || res.Version != 1 {
 		t.Fatalf("Put after delete: got %+v, want OK version 1", res)
@@ -124,8 +121,6 @@ func TestCASSemantics(t *testing.T) {
 
 	t.Run("empty expect matches empty value, not absent key", func(t *testing.T) {
 		m := NewStateMachine()
-		// Empty (non-nil) Expect against an absent key must fail: only nil
-		// Expect means create-if-absent.
 		res := m.Apply(Command{ClientID: 1, Seq: 1, Op: OpCAS, Key: "k", Value: []byte("v"), Expect: []byte{}})
 		if res.Status != StatusCASMismatch {
 			t.Fatalf("empty expect on absent key: got %+v, want CASMismatch", res)
@@ -148,7 +143,6 @@ func TestDedupReplay(t *testing.T) {
 	}
 	hashAfterFirst := stateHash(t, m)
 
-	// Replay of the same (ClientID, Seq): recorded result, no re-execution.
 	replay := m.Apply(put)
 	if !reflect.DeepEqual(replay, first) {
 		t.Fatalf("replay result differs: got %+v, want %+v", replay, first)
@@ -160,8 +154,6 @@ func TestDedupReplay(t *testing.T) {
 		t.Fatalf("replay bumped version: %+v", got)
 	}
 
-	// A CAS replay must not re-execute either: re-running it would fail
-	// (the expect no longer matches) — the recorded success must be replayed.
 	cas := Command{ClientID: 9, Seq: 2, Op: OpCAS, Key: "k", Value: []byte("v2"), Expect: []byte("v")}
 	casFirst := m.Apply(cas)
 	if casFirst.Status != StatusOK || casFirst.Version != 2 {
@@ -175,7 +167,6 @@ func TestDedupReplay(t *testing.T) {
 		t.Fatalf("CAS replay re-executed: %+v", got)
 	}
 
-	// A stale seq (below the session's LastSeq) is rejected.
 	stale := m.Apply(Command{ClientID: 9, Seq: 1, Op: OpPut, Key: "k", Value: []byte("old")})
 	if stale.Status != StatusStaleSeq {
 		t.Fatalf("stale seq: got status %d, want StatusStaleSeq", stale.Status)
@@ -189,12 +180,10 @@ func TestDedupIsPerClient(t *testing.T) {
 	m := NewStateMachine()
 	m.Apply(Command{ClientID: 1, Seq: 5, Op: OpPut, Key: "k", Value: []byte("a")})
 
-	// A different client with the same seq is not a duplicate.
 	res := m.Apply(Command{ClientID: 2, Seq: 5, Op: OpPut, Key: "k", Value: []byte("b")})
 	if res.Status != StatusOK || res.Version != 2 {
 		t.Fatalf("other client same seq: got %+v, want OK version 2", res)
 	}
-	// Client 1's session is unaffected: seq 5 still replays its own result.
 	replay := m.Apply(Command{ClientID: 1, Seq: 5, Op: OpPut, Key: "k", Value: []byte("a")})
 	if replay.Status != StatusOK || replay.Version != 1 {
 		t.Fatalf("client 1 replay: got %+v, want recorded OK version 1", replay)
@@ -223,20 +212,17 @@ func TestResultValueDoesNotAliasState(t *testing.T) {
 	val := []byte("orig")
 	m.Apply(Command{ClientID: 1, Seq: 1, Op: OpPut, Key: "k", Value: val})
 
-	// Mutating the caller's Put buffer must not change stored state.
 	val[0] = 'X'
 	if got := m.Read("k"); string(got.Value) != "orig" {
 		t.Fatalf("stored value aliases caller buffer: %q", got.Value)
 	}
 
-	// Mutating a returned read value must not change stored state.
 	res := m.Read("k")
 	res.Value[0] = 'Y'
 	if got := m.Read("k"); string(got.Value) != "orig" {
 		t.Fatalf("returned value aliases stored state: %q", got.Value)
 	}
 
-	// Mutating a replayed result must not corrupt the session record.
 	get := Command{ClientID: 1, Seq: 2, Op: OpGet, Key: "k"}
 	first := m.Apply(get)
 	first.Value[0] = 'Z'
@@ -247,8 +233,6 @@ func TestResultValueDoesNotAliasState(t *testing.T) {
 }
 
 func TestSnapshotDeterministicAcrossInsertionOrder(t *testing.T) {
-	// Same logical state built in different orders (and with different
-	// map-internal history) must snapshot to identical bytes.
 	a := NewStateMachine()
 	b := NewStateMachine()
 
@@ -260,11 +244,8 @@ func TestSnapshotDeterministicAcrossInsertionOrder(t *testing.T) {
 		k := keys[i]
 		b.Apply(Command{ClientID: uint64(i + 1), Seq: 1, Op: OpPut, Key: k, Value: []byte(k)})
 	}
-	// Churn b's map with keys that are later deleted.
 	b.Apply(Command{ClientID: 100, Seq: 1, Op: OpPut, Key: "temp", Value: []byte("x")})
 	b.Apply(Command{ClientID: 100, Seq: 2, Op: OpDelete, Key: "temp"})
-	// ... and remove the churn client's session by matching a's sessions:
-	// a has no client 100, so give a the same session history.
 	a.Apply(Command{ClientID: 100, Seq: 1, Op: OpPut, Key: "temp", Value: []byte("x")})
 	a.Apply(Command{ClientID: 100, Seq: 2, Op: OpDelete, Key: "temp"})
 
@@ -295,7 +276,6 @@ func TestSnapshotRestoreRoundTrip(t *testing.T) {
 	}
 
 	restored := NewStateMachine()
-	// Pre-populate to prove Restore replaces, not merges.
 	restored.Apply(Command{ClientID: 99, Seq: 1, Op: OpPut, Key: "junk", Value: []byte("junk")})
 	if err := restored.Restore(snap); err != nil {
 		t.Fatalf("Restore: %v", err)
@@ -314,7 +294,6 @@ func TestSnapshotRestoreRoundTrip(t *testing.T) {
 		}
 	}
 
-	// Snapshot of the restored machine is byte-identical.
 	snap2, err := restored.Snapshot()
 	if err != nil {
 		t.Fatalf("Snapshot after restore: %v", err)
@@ -325,8 +304,6 @@ func TestSnapshotRestoreRoundTrip(t *testing.T) {
 }
 
 func TestDedupSurvivesSnapshotRestore(t *testing.T) {
-	// The exactly-once story: a replica restored from a snapshot dedups a
-	// retried command exactly like one that applied the whole log.
 	m := NewStateMachine()
 	cas := Command{ClientID: 5, Seq: 3, Op: OpCAS, Key: "k", Value: []byte("v"), Expect: nil}
 	recorded := m.Apply(cas)
@@ -371,14 +348,12 @@ func TestRestoreErrors(t *testing.T) {
 		"bad version":      append([]byte{0xff}, valid[1:]...),
 		"trailing garbage": append(append([]byte{}, valid...), 0x00),
 	}
-	// Every strict prefix of a valid snapshot is truncated input.
 	fat, err := func() ([]byte, error) {
 		m := NewStateMachine()
 		big := bytes.Repeat([]byte{0xab}, 64)
 		for client := uint64(1); client <= 2; client++ {
 			key := fmt.Sprintf("key-%d", client)
 			m.Apply(Command{ClientID: client, Seq: 1, Op: OpPut, Key: key, Value: big})
-			// Get records the 64-byte value in the session's LastResult.
 			m.Apply(Command{ClientID: client, Seq: 2, Op: OpGet, Key: key})
 		}
 		return m.Snapshot()
@@ -391,7 +366,6 @@ func TestRestoreErrors(t *testing.T) {
 			cases[fmt.Sprintf("len-%d snapshot truncated to %d bytes", len(snap), n)] = snap[:n]
 		}
 	}
-	// Absurd counts must be rejected before allocation.
 	hugeSessions := []byte{snapshotEncodingVersion}
 	hugeSessions = appendUint64(hugeSessions, ^uint64(0))
 	cases["huge session count"] = hugeSessions
@@ -447,7 +421,6 @@ func TestDeterministicApply(t *testing.T) {
 	seqs := make(map[uint64]uint64)
 	for i := range cmds {
 		clientID := uint64(1 + rng.Intn(5))
-		// Mostly advance the session; sometimes replay the last seq.
 		seq := seqs[clientID] + 1
 		if seqs[clientID] > 0 && rng.Intn(10) == 0 {
 			seq = seqs[clientID]

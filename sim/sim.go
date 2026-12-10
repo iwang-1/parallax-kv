@@ -13,21 +13,17 @@ import (
 )
 
 // VirtualTime is simulated time in nanoseconds since the start of the run.
-// It has no relationship to the wall clock.
 type VirtualTime int64
 
-// Common virtual durations.
 const (
 	Microsecond VirtualTime = 1000
 	Millisecond VirtualTime = 1000 * Microsecond
 	Second      VirtualTime = 1000 * Millisecond
 )
 
-// NetworkConfig shapes the simulated network. All distributions draw from
-// the run's single seeded RNG.
+// NetworkConfig shapes the simulated network.
 type NetworkConfig struct {
 	// DelayMin/DelayMax bound the uniform per-message delivery delay.
-	// Randomized delays make message REORDERING emerge naturally.
 	DelayMin VirtualTime
 	DelayMax VirtualTime
 	// DropRate is the probability in [0,1] that a message is lost.
@@ -47,8 +43,7 @@ type WorkloadConfig struct {
 	// operations.
 	ThinkMin VirtualTime
 	ThinkMax VirtualTime
-	// PutRatio, DeleteRatio, and CasRatio select the operation mix; the
-	// remainder (1 - sum) is Gets. Each must be in [0,1], sum <= 1.
+	// PutRatio, DeleteRatio, and CasRatio select the operation mix; the remainder (1 - sum) is Gets.
 	PutRatio    float64
 	DeleteRatio float64
 	CasRatio    float64
@@ -87,8 +82,7 @@ type Verdict struct {
 // distributions).
 type MessageHook func(from, to uint64, m raft.Message) Verdict
 
-// TraceEvent is one canonically serialized event in the run's trace. The
-// trace (and its hash) is the determinism-gate artifact.
+// TraceEvent is one canonically serialized event in the run's trace.
 type TraceEvent struct {
 	At   VirtualTime
 	Seq  uint64
@@ -99,8 +93,7 @@ type TraceEvent struct {
 	Detail string
 }
 
-// Simulator runs one deterministic simulation. Not safe for concurrent
-// use, by design: everything happens on the caller's goroutine.
+// Simulator runs one deterministic simulation.
 type Simulator struct {
 	cfg   Config
 	rng   *rand.Rand
@@ -134,7 +127,6 @@ func New(cfg Config) (*Simulator, error) {
 	return newWith(cfg, defaultNodeFactory, defaultStorageFactory)
 }
 
-// NewWith is the construction seam shared by New and the harness tests.
 func newWith(cfg Config, nf nodeFactory, sf storageFactory) (*Simulator, error) {
 	if err := cfg.validate(); err != nil {
 		return nil, err
@@ -170,7 +162,6 @@ func newWith(cfg Config, nf nodeFactory, sf storageFactory) (*Simulator, error) 
 	return s, nil
 }
 
-// validate checks a sim Config.
 func (c *Config) validate() error {
 	switch {
 	case c.Nodes <= 0:
@@ -197,8 +188,7 @@ func (c *Config) validate() error {
 // Now returns the current virtual time.
 func (s *Simulator) Now() VirtualTime { return s.now }
 
-// Step dispatches the next event from the queue and advances virtual time to its firing time. It returns
-// false when no events remain.
+// Step dispatches the next event from the queue and advances virtual time to its firing time.
 func (s *Simulator) Step() bool {
 	e := s.queue.pop()
 	if e == nil {
@@ -235,7 +225,6 @@ func (s *Simulator) RunUntil(t VirtualTime) error {
 // Err returns the first invariant violation observed so far (nil if none).
 func (s *Simulator) Err() error { return s.firstErr }
 
-// WithReplay wraps an error with the exact command needed to reproduce it.
 func (s *Simulator) withReplay(err error) error {
 	if s.scenario != "" {
 		return fmt.Errorf("%w\nREPLAY: scenario=%s seed=0x%x "+
@@ -258,7 +247,7 @@ func (s *Simulator) Heal() {
 }
 
 // Crash stops node id, discarding all volatile state (the raft node, its in-flight messages) while keeping
-// state persisted through LogStorage — exactly what a power failure keeps.
+// state persisted through LogStorage - exactly what a power failure keeps.
 func (s *Simulator) Crash(id uint64) {
 	ns, ok := s.nodes[id]
 	if !ok || ns.crashed {
@@ -289,8 +278,7 @@ func (s *Simulator) Restart(id uint64) {
 	s.drain(ns)
 }
 
-// SetMessageHook installs h as the scenario-level message interceptor (nil to remove). Hooks run after the
-// built-in drop/dup/delay distributions and must be deterministic.
+// SetMessageHook installs h as the scenario-level message interceptor (nil to remove).
 func (s *Simulator) SetMessageHook(h MessageHook) { s.net.hook = h }
 
 // Trace returns the recorded events so far.
@@ -315,8 +303,6 @@ func (s *Simulator) checkLinearizability() (porcupine.CheckResult, error) {
 	return res, s.linearizabilityVerdictError(res)
 }
 
-// linearizabilityVerdictError is deliberately separate from the Porcupine
-// search so verdict policy can be unit-tested without waiting for a timeout.
 func (s *Simulator) linearizabilityVerdictError(result porcupine.CheckResult) error {
 	switch result {
 	case porcupine.Ok:
@@ -330,8 +316,6 @@ func (s *Simulator) linearizabilityVerdictError(result porcupine.CheckResult) er
 	}
 }
 
-// recordControl records a control-plane event (fault injection) into the
-// trace at the current virtual time.
 func (s *Simulator) recordControl(kind string, node uint64, detail string) {
 	s.seq++
 	s.rec.record(TraceEvent{At: s.now, Seq: s.seq, Kind: kind, Node: node, Detail: detail})

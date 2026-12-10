@@ -1,8 +1,7 @@
 // Package raft implements the Raft consensus algorithm as a pure deterministic state machine.
 package raft
 
-// Node is a single Raft peer. It is not safe for concurrent use; the driver serializes all calls (the
-// simulator is single-goroutine, the production server owns a single drive loop).
+// Node is a single Raft peer.
 type Node struct {
 	r *raft
 
@@ -11,8 +10,7 @@ type Node struct {
 	pendingReady *Ready
 }
 
-// NewNode creates a Node, recovering term, vote, commit, and log position from storage. It returns an error
-// for an invalid Config or a storage read failure.
+// NewNode creates a Node, recovering term, vote, commit, and log position from storage.
 func NewNode(cfg Config, storage LogStorage) (*Node, error) {
 	if err := cfg.validate(); err != nil {
 		return nil, err
@@ -35,8 +33,7 @@ func (n *Node) Tick() { n.r.tick() }
 // MsgPropose, or a local MsgReadIndex.
 func (n *Node) Step(m Message) error { return n.r.Step(m) }
 
-// HasReady reports whether a Ready batch is pending. Drivers poll it after
-// every Tick/Step (this core is poll-based by design — no channels).
+// HasReady reports whether a Ready batch is pending.
 func (n *Node) HasReady() bool {
 	if n.pendingReady != nil {
 		return false
@@ -57,8 +54,7 @@ func (n *Node) HasReady() bool {
 	return false
 }
 
-// Ready returns the pending output batch. It must not be called again
-// until the previous batch is acknowledged via Advance.
+// Ready returns the pending output batch.
 func (n *Node) Ready() Ready {
 	r := n.r
 	rd := Ready{
