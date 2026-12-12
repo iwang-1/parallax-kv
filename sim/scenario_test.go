@@ -102,6 +102,9 @@ func TestScenarioSoak(t *testing.T) {
 	for _, name := range ScenarioNames {
 		for seed := lo; seed < hi; seed++ {
 			result := runScenario(t, name, seed)
+			if result.operations == 0 {
+				t.Fatalf("scenario %s seed 0x%x: zero completed operations", name, seed)
+			}
 			ops += result.operations
 			verdicts[result.verdict]++
 			total++

@@ -53,16 +53,10 @@ func (r *raft) stepCandidate(m Message) {
 
 func (r *raft) stepLeader(m Message) {
 	switch m.Type {
-	case MsgAppendResp:
+	case MsgAppendResp, MsgInstallSnapshotResp:
 		r.handleAppendResp(m)
 	case MsgHeartbeatResp:
 		r.handleHeartbeatResp(m)
-	case MsgInstallSnapshotResp:
-		pr := r.prs[m.From]
-		if pr != nil {
-			pr.maybeUpdate(m.LogIndex)
-			r.sendAppend(m.From)
-		}
 	}
 }
 
@@ -111,13 +105,9 @@ func (r *raft) handleSnapshot(m Message) {
 	if m.Snapshot == nil {
 		return
 	}
-	sindex := m.Snapshot.Metadata.Index
-	sterm := m.Snapshot.Metadata.Term
 	if r.restore(*m.Snapshot) {
 		r.send(Message{To: m.From, Type: MsgInstallSnapshotResp, LogIndex: r.raftLog.lastIndex()})
 	} else {
-		_ = sindex
-		_ = sterm
 		r.send(Message{To: m.From, Type: MsgInstallSnapshotResp, LogIndex: r.raftLog.committed})
 	}
 }
@@ -146,10 +136,15 @@ func (r *raft) handleAppendResp(m Message) {
 		}
 		return
 	}
-	if pr.maybeUpdate(m.LogIndex) {
-		if r.maybeCommit() {
-			r.bcastAppend()
-		}
+	if !pr.maybeUpdate(m.LogIndex) {
+		return
+	}
+	if r.maybeCommit() {
+		r.bcastAppend()
+	} else if pr.nextSend() <= r.raftLog.lastIndex() {
+		// A slow follower catching up behind the commit index must not
+		// have to wait for the next proposal or heartbeat.
+		r.sendAppend(m.From)
 	}
 }
 
@@ -174,7 +169,16 @@ func (r *raft) decrHint(m Message) uint64 {
 func (r *raft) handleHeartbeatResp(m Message) {
 	pr := r.prs[m.From]
 	if pr != nil && pr.Match < r.raftLog.lastIndex() {
-		r.sendAppend(m.From)
+		switch {
+		case pr.pendingSnapshot != 0:
+			r.sendSnapshot(m.From)
+		case len(pr.inflight) > 0:
+			// Recover both a lost data batch and a lost ACK, even when
+			// the window is full and the leader is otherwise idle.
+			r.sendBatch(m.From, pr.nextSend(), nil)
+		default:
+			r.sendAppend(m.From)
+		}
 	}
 	if len(m.Context) == 0 {
 		return

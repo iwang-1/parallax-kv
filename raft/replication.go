@@ -9,31 +9,58 @@ func (r *raft) bcastAppend() {
 	}
 }
 
+// sendAppend fills a follower's available window. While searching for
+// a common prefix, send just one batch until the follower confirms it.
 func (r *raft) sendAppend(id uint64) {
 	pr := r.prs[id]
-	if pr == nil {
+	if pr == nil || pr.pendingSnapshot != 0 {
 		return
 	}
-	prevIndex := pr.Next - 1
-	prevTerm, err := r.raftLog.term(prevIndex)
-	if err != nil {
-		r.sendSnapshot(id)
+	limit := r.cfg.MaxInflightAppends
+	if pr.Match == 0 || pr.Next > pr.Match+1 {
+		limit = 1
+	}
+	lo := pr.nextSend()
+	if lo > r.raftLog.lastIndex() {
+		// A commit broadcast may have no data to send.
+		r.sendBatch(id, lo, nil)
 		return
 	}
+	for len(pr.inflight) < limit && lo <= r.raftLog.lastIndex() {
+		ents, err := r.entriesToSend(lo)
+		if err != nil {
+			r.sendSnapshot(id)
+			return
+		}
+		if !r.sendBatch(id, lo, ents) {
+			return
+		}
+		hi := ents[len(ents)-1].Index
+		pr.inflight = append(pr.inflight, hi)
+		lo = hi + 1
+	}
+}
 
-	ents, err := r.entriesToSend(pr.Next)
+// An empty batch checks a prefix without retransmitting its payload.
+func (r *raft) sendBatch(id, lo uint64, ents []Entry) bool {
+	if lo < r.raftLog.firstIndex() {
+		r.sendSnapshot(id)
+		return false
+	}
+	prevTerm, err := r.raftLog.term(lo - 1)
 	if err != nil {
 		r.sendSnapshot(id)
-		return
+		return false
 	}
 	r.send(Message{
 		To:       id,
 		Type:     MsgAppend,
-		LogIndex: prevIndex,
+		LogIndex: lo - 1,
 		LogTerm:  prevTerm,
 		Entries:  ents,
 		Commit:   r.raftLog.committed,
 	})
+	return true
 }
 
 func (r *raft) entriesToSend(lo uint64) ([]Entry, error) {
@@ -53,6 +80,9 @@ func (r *raft) sendSnapshot(id uint64) {
 	if err != nil || snap.Metadata.Index == 0 {
 		return
 	}
+	pr := r.prs[id]
+	pr.inflight = pr.inflight[:0]
+	pr.pendingSnapshot = snap.Metadata.Index
 	s := snap
 	r.send(Message{
 		To:       id,

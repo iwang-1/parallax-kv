@@ -1,0 +1,16 @@
+=== RUN   TestScenarioSoak
+    scenario_test.go:113: soak: 350 scenario runs (7 scenarios x seeds [0x0,0x32)), 634541 client ops, Porcupine verdicts Ok=350 Unknown=0 Illegal=0, zero invariant violations
+--- PASS: TestScenarioSoak (483.71s)
+PASS
+=== RUN   TestScenarioSoak
+    scenario_test.go:113: soak: 350 scenario runs (7 scenarios x seeds [0x32,0x64)), 631436 client ops, Porcupine verdicts Ok=350 Unknown=0 Illegal=0, zero invariant violations
+--- PASS: TestScenarioSoak (480.09s)
+PASS
+=== RUN   TestScenarioSoak
+    scenario_test.go:113: soak: 350 scenario runs (7 scenarios x seeds [0x64,0x96)), 641881 client ops, Porcupine verdicts Ok=350 Unknown=0 Illegal=0, zero invariant violations
+--- PASS: TestScenarioSoak (493.64s)
+PASS
+=== RUN   TestScenarioSoak
+    scenario_test.go:113: soak: 350 scenario runs (7 scenarios x seeds [0x96,0xc8)), 634682 client ops, Porcupine verdicts Ok=350 Unknown=0 Illegal=0, zero invariant violations
+--- PASS: TestScenarioSoak (484.39s)
+PASS

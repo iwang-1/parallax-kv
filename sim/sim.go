@@ -64,8 +64,11 @@ type Config struct {
 	// SnapshotEntries triggers log compaction: once a node's applied index has advanced this many entries
 	// beyond its last snapshot, the driver snapshots the state machine, persists it, and truncates the covered log prefix.
 	SnapshotEntries uint64
-	Net             NetworkConfig
-	Workload        WorkloadConfig
+	// Replication bounds use the same defaults as raft.Config.
+	MaxEntriesPerAppend int
+	MaxInflightAppends  int
+	Net                 NetworkConfig
+	Workload            WorkloadConfig
 }
 
 // Verdict is a network hook's decision about one message.

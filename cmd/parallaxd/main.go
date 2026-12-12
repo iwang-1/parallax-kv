@@ -35,6 +35,8 @@ func run() error {
 	unsafeNoSync := fs.Bool("unsafe-no-fsync", false, "UNSAFE: skip WAL fsync (benchmark-only; a crash can lose acked writes)")
 	walSegmentBytes := fs.Int64("wal-segment-bytes", 0, "WAL segment size in bytes; compaction frees whole segments (0 = 16 MiB)")
 	snapshotEntries := fs.Uint64("snapshot-entries", 10000, "snapshot and compact the log every N applied entries (0 disables)")
+	appendEntries := fs.Int("append-entries", 128, "max entries per AppendEntries message (0 = unlimited)")
+	appendWindow := fs.Int("append-window", 4, "max outstanding data batches per follower (1 = stop and wait)")
 	_ = fs.Parse(os.Args[1:])
 
 	if *id == 0 {
@@ -61,18 +63,20 @@ func run() error {
 	}
 
 	cfg := server.Config{
-		ID:                 *id,
-		Peers:              peerMap,
-		ClientAddrs:        clientMap,
-		DataDir:            *dataDir,
-		ListenPeer:         peerMap[*id],
-		ListenClient:       *listen,
-		TickIntervalMillis: *tickMillis,
-		ElectionTicks:      *electionTicks,
-		HeartbeatTicks:     *heartbeatTicks,
-		SnapshotEntries:    *snapshotEntries,
-		WALSegmentBytes:    *walSegmentBytes,
-		UnsafeNoSync:       *unsafeNoSync,
+		ID:                  *id,
+		Peers:               peerMap,
+		ClientAddrs:         clientMap,
+		DataDir:             *dataDir,
+		ListenPeer:          peerMap[*id],
+		ListenClient:        *listen,
+		TickIntervalMillis:  *tickMillis,
+		ElectionTicks:       *electionTicks,
+		HeartbeatTicks:      *heartbeatTicks,
+		SnapshotEntries:     *snapshotEntries,
+		MaxEntriesPerAppend: *appendEntries,
+		MaxInflightAppends:  *appendWindow,
+		WALSegmentBytes:     *walSegmentBytes,
+		UnsafeNoSync:        *unsafeNoSync,
 	}
 	srv, err := server.New(cfg)
 	if err != nil {

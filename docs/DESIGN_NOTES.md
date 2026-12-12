@@ -85,6 +85,20 @@ The leader tracks `Match` and `Next` for each follower. An AppendEntries
 rejection carries a conflict index and term so the leader can skip over an
 incompatible suffix instead of backing up one entry per round trip.
 
+The send cursor can advance speculatively while `Match` remains fixed. The
+leader stores one end index per outstanding data batch. A cumulative ACK
+frees every covered slot, and a follower behind the commit index gets more
+data immediately. A rejection above the confirmed prefix cancels the window
+and backs up using the conflict hint. The initial probe is limited to one
+batch until a prefix is confirmed.
+
+After a heartbeat response, an idle leader probes the end of the outstanding
+window with an empty append. A lost ACK becomes a new cumulative ACK. A lost
+batch produces a rejection that restarts the send. If compaction removed the
+prefix, the leader sends a snapshot and waits for confirmation, retrying
+on contact. No speculative index counts toward a commit. See the
+[loss, reordering and snapshot tests](../raft/pipeline_test.go).
+
 The commit index is the highest index replicated on a quorum, but only if the
 entry at that index belongs to the leader's current term. This is the Raft
 Figure-8 restriction. Counting replicas alone is unsafe for an older-term
@@ -204,7 +218,7 @@ entries. Two things follow:
 - Every node pays one fsync per drained `Ready`, not one per input, so writes
   that arrive together share a durability barrier on the leader and on each
   follower.
-- The leader broadcasts one `MsgAppend` per follower for the whole group. An
+- The leader divides a group across the available per-follower window. An
   earlier version stepped each write as its own `MsgPropose`; because the leader
   only advances a follower's `Next` on acknowledgement, each of those proposals
   re-sent every unacknowledged entry, so a burst of `n` writes produced `n`

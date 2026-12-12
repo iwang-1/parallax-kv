@@ -9,25 +9,40 @@ core, a durable gRPC runtime, and a deterministic fault simulator. The same
 consensus state machine runs under both real I/O and virtual time, so a failed
 simulation can be replayed from its scenario and seed.
 
-Implemented scope: one static Raft group with leader election, PreVote, log
-replication, the Figure-8 commit rule, ReadIndex gated on the leader's
-current-term entry, exactly-once command apply, segmented WAL recovery,
-snapshots, and leader-to-follower `InstallSnapshot`.
-This is a systems project with explicit test evidence, not a production-ready
-database.
+## Watch a leader lose its quorum
+
+```sh
+go run ./cmd/parallax-replay -scenario all -seed 42 > replay.html
+```
+
+Open `replay.html` in a browser. At 0.58 seconds in `partition-leader`, node 1
+still calls itself leader in term 1. Nodes 2 and 3 have already elected node 2
+in term 2. Watch the commit indexes as you move the slider through the partition
+and recovery. Only the majority can advance.
+
+![Replay of a partition showing the two terms, node roles and commit indexes](docs/replay.png)
+
+The exporter runs all seven scenarios locally, checks safety invariants and
+asks Porcupine to verify each history before writing the page. It needs no
+server or JavaScript dependencies. Use `-json` for the same 10 ms samples,
+fault markers and full trace hashes in machine-readable form.
 
 ## Results at a glance
 
-- **Consistency soak:** 200 seeds x 7 fault scenarios = **1,400 scenario
-  runs** and **2,914,245 completed client operations**, with zero per-step
-  invariant violations and zero Porcupine `Illegal` verdicts. See
-  [CONSISTENCY_REPORT.md](CONSISTENCY_REPORT.md).
+- **Bounded replication:** a follower 4,096 entries behind caught up in **16
+  data rounds instead of 64** with four outstanding batches instead of one.
+  Across 70 fault simulations the new leader delivered 63% fewer entry copies
+  and completed 9.7% fewer client operations than the prior implementation.
+  [Methods, tradeoffs and raw data](benchmarks/PIPELINE.md)
+- **Consistency:** 200 seeds × 7 fault scenarios, **2,542,540 completed client
+  operations**, all 1,400 histories accepted and zero invariant failures.
+  [New run](benchmarks/PIPELINE.md#correctness) · [Earlier soak](CONSISTENCY_REPORT.md)
 - **Batched durable writes:** the drive loop proposes queued writes together, so
   they share fsyncs and replication. On one host, 64 clients went from **102 to
   1,408 writes/s (13.8x)** with p99 from 764 ms to **60 ms**; 256 clients reach
   **5,800 writes/s at 59 ms p99**, 0 errors. Fsyncs per write across the cluster
   fell from 2.23 to 0.46. See [W3](benchmarks/RESULTS.md).
-- **Log compaction in production:** every node snapshots its state machine every
+- **Log compaction on disk:** every node snapshots its state machine every
   `--snapshot-entries` applied entries and deletes the WAL segments and older
   snapshot files that the snapshot covers. After ~45,000 writes, a node holds
   **1.3 MB on disk instead of 11.5 MB** and recovers in **~0.65 ms instead of
@@ -187,7 +202,7 @@ evidence under a defined fault model, not a formal proof.
 
 ## Durable benchmark
 
-**Batched drive loop (current code).** Before/after on one host (Apple M3 Max,
+**Batched drive loop (before the replication window).** Before/after on one host (Apple M3 Max,
 macOS 27, 3.96 ms fsync p50), three `parallaxd` processes on localhost, 15 s
 measured window, 3 runs per cell, medians, 0 errors in every measured run:
 
@@ -232,9 +247,9 @@ measure the durability barrier's cost and can lose acknowledged writes.
 
 - This is one static Raft group. There is no sharding or online membership
   change.
-- The leader still replicates with one append in flight per proposal group and
-  advances a follower's `Next` only on acknowledgement (no optimistic pipelining),
-  and it fsyncs its own log before sending appends rather than in parallel.
+- The leader tracks up to four unacknowledged data batches per follower by
+  default. It persists entries before sending them. Window size limits batch
+  count, not bytes. Large values can still exceed gRPC message limits.
 - Snapshots are whole-state: the state machine is serialized in full every
   `--snapshot-entries` applied entries (default 10,000), on the drive loop,
   which pauses that node for the length of the serialization.
@@ -245,7 +260,7 @@ measure the durability barrier's cost and can lose acknowledged writes.
 - Porcupine's search is bounded to 20 s per history. The current harness
   fails a run on `Illegal` and also on `Unknown`
   (`Simulator.linearizabilityVerdictError`), and logs the
-  `Ok`/`Unknown`/`Illegal` split for each soak batch. The committed 200-seed
+  `Ok`/`Unknown`/`Illegal` split for each soak batch. The original July 200-seed
   artifact predates that verdict tracking, so it supports "zero `Illegal`
   verdicts" and not a per-verdict breakdown.
 - Benchmarks are single-host localhost measurements, not multi-region or
@@ -265,7 +280,7 @@ simulation, and snapshots are documented in
 | `storage/disk/` | Segmented WAL, recovery, and snapshot files |
 | `kv/` | Replicated KV state machine and session deduplication |
 | `sim/` | Virtual clock, network, faults, invariants, and Porcupine adapter |
-| `cmd/` | Server, CLI client, and benchmark binaries |
+| `cmd/` | Server, CLI client, benchmark and offline replay exporter |
 | `e2e/` | Real-process leader-failover test |
 | `benchmarks/` | Methodology and committed raw measurements |
 

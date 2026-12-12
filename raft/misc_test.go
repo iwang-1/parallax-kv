@@ -19,6 +19,8 @@ func TestConfigValidate(t *testing.T) {
 		{"zero id", func(c *Config) { c.ID = 0 }, true},
 		{"election not gt heartbeat", func(c *Config) { c.ElectionTicks = 1; c.HeartbeatTicks = 1 }, true},
 		{"zero heartbeat", func(c *Config) { c.HeartbeatTicks = 0 }, true},
+		{"negative window", func(c *Config) { c.MaxInflightAppends = -1 }, true},
+		{"negative batch", func(c *Config) { c.MaxEntriesPerAppend = -1 }, true},
 		{"nil rand", func(c *Config) { c.Rand = nil }, true},
 		{"zero peer id", func(c *Config) { c.Peers = []uint64{1, 0, 3} }, true},
 		{"duplicate peer id", func(c *Config) { c.Peers = []uint64{1, 2, 2} }, true},

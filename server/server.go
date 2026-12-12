@@ -40,6 +40,9 @@ type Config struct {
 	// ElectionTicks/HeartbeatTicks feed raft.Config.
 	ElectionTicks  int
 	HeartbeatTicks int
+	// Replication limits are passed through to raft.Config.
+	MaxEntriesPerAppend int
+	MaxInflightAppends  int
 	// UnsafeNoSync disables the per-Ready WAL fsync. unsafe: a crash can lose acknowledged writes.
 	UnsafeNoSync bool
 	// SnapshotEntries, when positive, snapshots the state machine once the applied index has advanced
@@ -151,12 +154,14 @@ func New(cfg Config) (*Server, error) {
 	}
 
 	rc := raft.Config{
-		ID:             cfg.ID,
-		Peers:          peerIDs,
-		ElectionTicks:  cfg.ElectionTicks,
-		HeartbeatTicks: cfg.HeartbeatTicks,
-		PreVote:        true,
-		Rand:           rand.New(rand.NewSource(time.Now().UnixNano() ^ int64(cfg.ID))),
+		ID:                  cfg.ID,
+		Peers:               peerIDs,
+		ElectionTicks:       cfg.ElectionTicks,
+		HeartbeatTicks:      cfg.HeartbeatTicks,
+		MaxEntriesPerAppend: cfg.MaxEntriesPerAppend,
+		MaxInflightAppends:  cfg.MaxInflightAppends,
+		PreVote:             true,
+		Rand:                rand.New(rand.NewSource(time.Now().UnixNano() ^ int64(cfg.ID))),
 	}
 	node, err := raft.NewNode(rc, stor)
 	if err != nil {

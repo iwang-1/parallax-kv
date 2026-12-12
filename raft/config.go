@@ -18,6 +18,9 @@ type Config struct {
 	// MaxEntriesPerAppend caps the entries carried by one MsgAppend.
 	// 0 means no limit.
 	MaxEntriesPerAppend int
+	// MaxInflightAppends bounds outstanding data batches per follower.
+	// Zero selects four. One sends a single batch per acknowledgement.
+	MaxInflightAppends int
 	// PreVote enables the PreVote phase: a would-be candidate first probes a quorum without incrementing
 	// terms, so a node rejoining from a partition with an inflated term cannot depose a healthy leader.
 	PreVote bool
@@ -33,6 +36,8 @@ func (c *Config) validate() error {
 		return errors.New("raft: ElectionTicks must exceed HeartbeatTicks")
 	case c.HeartbeatTicks <= 0:
 		return errors.New("raft: HeartbeatTicks must be positive")
+	case c.MaxInflightAppends < 0 || c.MaxEntriesPerAppend < 0:
+		return errors.New("raft: append limits cannot be negative")
 	case c.Rand == nil:
 		return errors.New("raft: Config.Rand is required")
 	}

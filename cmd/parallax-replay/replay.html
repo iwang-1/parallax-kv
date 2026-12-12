@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parallax KV · Raft replay</title>
+<style>
+:root{color-scheme:light;--ink:#152f37;--muted:#516a70;--edge:#d7e2e3;--teal:#087867;--gold:#dd8d28;--blue:#abcedd;--red:#cc6249}
+*{box-sizing:border-box}
+body{margin:0;background:#f1f5f4;color:var(--ink);font:15px/1.45 system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1120px;margin:auto;padding:28px 26px}
+header,.row,.legend,.controls,header div,.brand,.choice{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header,.row{justify-content:space-between}
+.brand{font-size:20px;font-weight:750;letter-spacing:-.7px}
+.brand svg{width:35px;height:35px}
+small,.caption,footer{font-size:13px;color:var(--muted)}
+.caption{font-size:11px;text-transform:uppercase;font-weight:700;letter-spacing:1.5px}
+button,select{appearance:auto;font:inherit;font-weight:600;color:inherit;border:1px solid #c3d1d2;background:white;border-radius:7px;cursor:pointer;padding:8px 12px}
+button:hover,select:hover{border-color:var(--teal)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--gold)}
+h1{font-size:clamp(24px,3.5vw,38px);letter-spacing:-1.3px;line-height:1.18;margin:8px 0}
+p{margin:0}
+.intro{margin:28px 0 20px}
+#context{color:var(--muted);max-width:800px}
+.panel{background:#fff;border:1px solid var(--edge);border-radius:15px;overflow:hidden;box-shadow:0 2px 4px #10292e05}
+.panel>.row{padding:18px 22px;border-bottom:1px solid var(--edge)}
+h2{font-size:17px;letter-spacing:-.3px;margin:0}
+.legend{font-size:12px;color:var(--muted);gap:16px}
+.swatch:before{content:"";display:inline-block;width:9px;height:9px;border-radius:2px;background:var(--tone);margin-right:6px}
+.chart{padding:18px 24px 12px 18px;display:grid;grid-template-columns:80px 1fr;align-items:center;font-size:13px}
+.labels,.plot{height:186px;position:relative}
+.labels span{position:absolute;left:0;transform:translateY(-50%);font-weight:600}
+.plot{cursor:crosshair;background:repeating-linear-gradient(90deg,#e7eced 0 1px,transparent 1px 12.5%);border-right:1px solid #e7eced}
+canvas{width:100%;height:100%;display:block}
+#cursor{position:absolute;width:2px;top:0;bottom:0;background:var(--ink);pointer-events:none}
+#cursor:before{content:"";position:absolute;top:-5px;width:10px;height:10px;border-radius:50%;background:var(--ink);left:-4px}
+.ticks{display:flex;justify-content:space-between;color:var(--muted);font-size:11px;margin-top:5px}
+input[type=range]{cursor:pointer;width:100%;accent-color:var(--teal);margin:0}
+.controls{padding:12px 20px 17px;gap:10px}
+.controls button{font-size:13px;min-width:36px}
+#play{background:var(--ink);color:#fff;min-width:80px}
+#clock{font:600 15px ui-monospace,monospace}
+#topology{margin-left:auto;font-size:13px;padding:5px 10px;background:#fff4e4;border-radius:6px;color:#774600}
+#topology.clear{background:#e7f6f0;color:#126452}
+.replicas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:14px 0}
+.replica{padding:16px 19px;background:white;border:1px solid var(--edge);border-radius:12px}
+.replica .row{font-size:15px;font-weight:650}
+.tag{color:#254e63;background:#e7f3fa;padding:3px 9px;border-radius:6px;text-transform:capitalize;font-size:12px}
+.leader{color:#016153;background:#daf4ea}
+.offline{color:#ab3217;background:#fbe7e2}
+.candidate,.pre-candidate{color:#774600;background:#fff4e4}
+dl{display:grid;grid-template-columns:repeat(3,1fr);margin:14px 0 10px}
+dt{font-size:12px;color:var(--muted)}
+dd{font-weight:650;font-size:22px;margin:0}
+.note{font-size:12px;color:var(--muted)}
+#events{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 18px}
+#events button{font-size:12px;font-weight:500;padding:5px 9px}
+#events button.active{background:#e4f3ee;border-color:var(--teal);color:#046659}
+#events b{font-weight:650}
+#verified{border-left:3px solid var(--teal);padding:0 10px;font-size:14px}
+footer{padding-top:15px;border-top:1px solid #ccdbda}
+code{overflow-wrap:anywhere;font-size:12px}
+@media(max-width:700px){
+ main{padding:16px 12px}.intro{margin:18px 0}.panel>.row{padding:13px}.legend{gap:9px;font-size:11px}
+ .chart{grid-template-columns:56px 1fr;padding:13px 12px;font-size:11px}
+ .controls{padding:6px 12px 12px;gap:7px}.controls button{padding:7px}.controls #topology{margin:0}
+ .replicas{grid-template-columns:1fr;gap:8px}.replica{padding:10px 13px}
+ dl{margin:5px 0}dd{font-size:18px}.choice{gap:7px}.ticks span:nth-child(even){visibility:hidden}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><path fill="#13353b" d="M1 9 18 0l17 9-17 9z"/><path fill="#087867" d="m1 14 17 9 17-9v6l-17 9L1 20z"/><path fill="#6aaeb0" d="M1 24l17 9 17-9v4L18 37 1 28z"/></svg>Parallax KV <span class="caption">Raft replay</span></div>
+  <div class="choice"><label for="scenario" class="caption">Scenario</label><select id="scenario"></select><small id="seed"></small></div>
+</header>
+<section class="intro">
+  <div class="caption" id="done"></div>
+  <h1 id="headline"></h1>
+  <p id="context"></p>
+</section>
+<section class="panel" aria-label="Timeline">
+  <div class="row">
+    <h2>Cluster timeline</h2>
+    <div class="legend">
+      <span class="swatch" style="--tone:var(--teal)">Leader</span>
+      <span class="swatch" style="--tone:var(--blue)">Follower</span>
+      <span class="swatch" style="--tone:var(--gold)">Election</span>
+      <span class="swatch" style="--tone:var(--red)">Offline</span>
+    </div>
+  </div>
+  <div class="chart">
+    <div class="labels"><span style="top:20px">Node 1</span><span style="top:56px">Node 2</span><span style="top:92px">Node 3</span><span style="top:149px">Ops<br><small>/ 100 ms</small></span></div>
+    <div class="plot"><canvas id="trace" aria-label="Node roles and completed operations in consecutive 100 millisecond intervals"></canvas><div id="cursor"></div></div>
+    <div></div><div class="ticks"><span>0 s</span><span>1 s</span><span>2 s</span><span>3 s</span><span>4 s</span><span>5 s</span><span>6 s</span><span>7 s</span><span>8 s</span></div>
+    <div></div><input type="range" id="position" min="0" step="1" aria-label="Virtual time">
+  </div>
+  <div class="controls">
+    <button id="play">Play</button>
+    <button id="prev" aria-label="Previous event">←</button>
+    <button id="next" aria-label="Next event">→</button>
+    <output id="clock" for="position"></output>
+    <div id="topology"></div>
+  </div>
+</section>
+<div class="replicas" id="nodes"></div>
+<section>
+  <h2>Jump to a fault or recovery</h2>
+  <div id="events"></div>
+</section>
+<p id="verified"></p>
+<footer>
+  <p>Roles and disk indexes sampled every 10 ms. Events jump to the first sample at or after the change. Each bar counts completed operations in one 100 ms interval.</p>
+  <p>Trace SHA-256 &nbsp;<code id="hash"></code></p>
+</footer>
+</main>
+<script>
+"use strict";
+const runs = {{.}};
+const byId = id => document.getElementById(id);
+const slider = byId("position"), select = byId("scenario");
+const palette = {leader:"#087867",follower:"#abcedd",offline:"#cc6249",candidate:"#dd8d28","pre-candidate":"#dd8d28"};
+let run, last, timer, events, cards;
+const timeLabel = i => (i*run.StepMS/1000).toFixed(2)+" s";
+const leaders = f => f.Replicas.filter(n=>n.Role==="leader");
+function draw(){
+  const el = byId("trace"), width=el.clientWidth, scale=window.devicePixelRatio||1;
+  el.width=Math.round(width*scale); el.height=Math.round(el.clientHeight*scale);
+  const ctx=el.getContext("2d"); ctx.scale(scale,scale);
+  const x=i=>width*i/last;
+  for(let id=0;id<3;id++){
+    let start=0;
+    for(let i=1;i<=last;i++){
+      const role=run.Frames[start].Replicas[id].Role;
+      if(i===last||run.Frames[i].Replicas[id].Role!==role){
+        ctx.fillStyle=palette[role];
+        ctx.fillRect(x(start),8+id*36,x(i)-x(start),24);
+        start=i;
+      }
+    }
+  }
+  const bins=[];
+  for(let i=10;i<=last;i+=10) bins.push(run.Frames[i].Done-run.Frames[i-10].Done);
+  const peak=Math.max(1,...bins);
+  bins.forEach((n,i)=>{
+    const height=56*n/peak;
+    ctx.fillStyle="#395c69";ctx.fillRect(x(i*10)+0.5,182-height,Math.max(1,x(10)-1.4),height);
+  });
+  ctx.setLineDash([2,4]); ctx.strokeStyle="#67482080";
+  for(const e of run.Markers){
+    ctx.beginPath();ctx.moveTo(x(e.Frame),0);ctx.lineTo(x(e.Frame),185);ctx.stroke();
+  }
+}
+function seek(i){
+  i=Math.max(0,Math.min(last,i));
+  slider.value=i;
+  byId("clock").textContent=timeLabel(i);
+  slider.setAttribute("aria-valuetext",timeLabel(i));
+  byId("cursor").style.left=(100*i/last)+"%";
+  const frame=run.Frames[i], live=leaders(frame);
+  byId("done").textContent=frame.Done.toLocaleString("en-US")+" client operations completed";
+  const topology=run.Markers.filter(e=>e.Frame<=i&&["heal","partition"].includes(e.Kind)).pop();
+  const split=topology?.Kind==="partition";
+  byId("topology").textContent=split?"Partition · "+topology.Detail.replaceAll("|","  /  "):"No partition";
+  byId("topology").classList.toggle("clear",!split);
+  let title="Waiting for a leader", detail="No node currently reports leadership. Clients retry outstanding requests while a quorum elects a leader.";
+  if(live.length>1){
+    title="Two leaders, different terms";
+    detail="Each node reports its own role. An isolated leader can still consider itself elected, but it cannot commit a new write without a majority.";
+  }else if(live.length===1){
+    title="Node "+live[0].ID+" leads in term "+live[0].Term;
+    detail=split?"The network is split. Only a group containing a majority can commit new writes.":"The leader replicates log entries to the followers. Acknowledged entries count toward a majority, while unconfirmed entries can still be replaced.";
+  }
+  byId("headline").textContent=title;byId("context").textContent=detail;
+  frame.Replicas.forEach((n,k)=>{
+    const card=cards[k], tag=card.querySelector(".tag");
+    tag.className="tag "+n.Role;tag.textContent=n.Role;
+    const values=[n.Term,n.Last,n.Commit];
+    card.querySelectorAll("dd").forEach((d,j)=>d.textContent=values[j]);
+    card.querySelector(".note").textContent=n.Role==="offline"?"Disk retained · process offline":"Applied "+n.Applied+"  ·  Compacted through "+n.Base;
+  });
+  const current=events.findLastIndex(e=>e.Frame<=i);
+  Array.from(byId("events").children).forEach((button,j)=>button.classList.toggle("active",current===j));
+}
+function stop(){clearInterval(timer);timer=null;byId("play").textContent="Play"}
+function jump(i){stop();seek(i)}
+function load(){
+  stop();
+  run=runs[Number(select.value)];last=run.Frames.length-1;slider.max=last;
+  byId("hash").textContent=run.Hash;byId("seed").textContent="Seed "+run.Seed;
+  byId("verified").textContent="Full run verified · Safety checks passed. Porcupine found a legal order for "+run.Frames[last].Done.toLocaleString("en-US")+" completed operations.";
+  byId("nodes").replaceChildren();
+  cards=run.Frames[0].Replicas.map(n=>{
+    const card=document.createElement("div");card.className="replica";
+    card.innerHTML='<div class="row"><span>Node '+n.ID+'</span><span class="tag"></span></div><dl><div><dt>Term</dt><dd></dd></div><div><dt>Last log</dt><dd></dd></div><div><dt>Commit</dt><dd></dd></div></dl><div class="note"></div>';
+    byId("nodes").append(card);return card;
+  });
+  events=run.Markers;
+  if(!events.length){
+    events=[{Frame:0,Kind:"Start"},{Frame:run.Frames.findIndex(f=>leaders(f).length),Kind:"First leader"},{Frame:last,Kind:"End"}];
+    events=events.filter(e=>e.Frame>=0);
+  }
+  byId("events").previousElementSibling.textContent=run.Markers.length?"Jump to a fault or recovery":"Jump through the run";
+  byId("events").replaceChildren();
+  for(const e of events){
+    const button=document.createElement("button");
+    button.textContent=timeLabel(e.Frame)+" · "+e.Kind+" "+(e.Detail||"");
+    button.onclick=()=>jump(e.Frame);byId("events").append(button);
+  }
+  draw();
+  const split=run.Frames.findIndex(f=>leaders(f).length>1);
+  seek(split>=0?split:events[0].Frame||Math.round(last/2));
+}
+runs.forEach((r,i)=>select.add(new Option(r.Scenario,i)));
+select.onchange=load;
+slider.oninput=()=>jump(+slider.value);
+byId("trace").onclick=e=>jump(Math.round(last*e.offsetX/e.currentTarget.clientWidth));
+byId("prev").onclick=()=>jump(events.filter(e=>e.Frame<+slider.value).pop()?.Frame??0);
+byId("next").onclick=()=>jump(events.find(e=>e.Frame>+slider.value)?.Frame??last);
+byId("play").onclick=()=>{
+  if(timer){stop();return}
+  if(+slider.value===last)seek(0);
+  byId("play").textContent="Pause";
+  timer=setInterval(()=>{seek(+slider.value+2);if(+slider.value===last)stop()},40);
+};
+window.addEventListener("resize",draw);load();
+</script>
+</body>
+</html>

@@ -89,11 +89,13 @@ var scenarios = map[string]Scenario{
 // lightly-perturbed network, and a small-keyspace mixed workload (contention is what makes linearizability checking bite).
 func ScenarioBaseConfig(seed uint64) Config {
 	return Config{
-		Seed:           seed,
-		Nodes:          3,
-		ElectionTicks:  10,
-		HeartbeatTicks: 1,
-		TickEvery:      10 * Millisecond,
+		Seed:                seed,
+		Nodes:               3,
+		MaxEntriesPerAppend: 128,
+		MaxInflightAppends:  4,
+		ElectionTicks:       10,
+		HeartbeatTicks:      1,
+		TickEvery:           10 * Millisecond,
 		Net: NetworkConfig{
 			DelayMin: 1 * Millisecond,
 			DelayMax: 5 * Millisecond,

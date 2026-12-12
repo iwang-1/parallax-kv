@@ -1,0 +1,8 @@
+scenario completed delivered_appends delivered_entries delivered_rejections
+partition-leader 8524 38098 35239 8768
+partition-random-half 24302 78753 98558 19177
+crash-leader-loop 19564 77150 81869 18777
+30pct-loss 25866 59525 80830 18089
+dup+delay 16002 116787 178317 41031
+mixed-chaos 5680 24631 38238 8162
+snapshot-under-partition 31235 84312 80561 20118

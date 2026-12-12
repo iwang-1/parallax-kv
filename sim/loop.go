@@ -12,12 +12,14 @@ import (
 
 func (s *Simulator) startNode(ns *nodeState) error {
 	cfg := raft.Config{
-		ID:             ns.id,
-		Peers:          append([]uint64(nil), s.peers...),
-		ElectionTicks:  s.cfg.ElectionTicks,
-		HeartbeatTicks: s.cfg.HeartbeatTicks,
-		PreVote:        true,
-		Rand:           s.rng,
+		ID:                  ns.id,
+		Peers:               append([]uint64(nil), s.peers...),
+		ElectionTicks:       s.cfg.ElectionTicks,
+		HeartbeatTicks:      s.cfg.HeartbeatTicks,
+		MaxEntriesPerAppend: s.cfg.MaxEntriesPerAppend,
+		MaxInflightAppends:  s.cfg.MaxInflightAppends,
+		PreVote:             true,
+		Rand:                s.rng,
 	}
 	n, err := s.newNode(cfg, ns.storage)
 	if err != nil {

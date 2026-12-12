@@ -50,6 +50,9 @@ type raft struct {
 }
 
 func newRaft(cfg Config, storage LogStorage) (*raft, error) {
+	if cfg.MaxInflightAppends == 0 {
+		cfg.MaxInflightAppends = 4
+	}
 	rlog, err := newLog(storage)
 	if err != nil {
 		return nil, err
