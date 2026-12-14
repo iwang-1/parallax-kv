@@ -202,9 +202,11 @@ evidence under a defined fault model, not a formal proof.
 
 ## Durable benchmark
 
-**Batched drive loop (before the replication window).** Before/after on one host (Apple M3 Max,
-macOS 27, 3.96 ms fsync p50), three `parallaxd` processes on localhost, 15 s
-measured window, 3 runs per cell, medians, 0 errors in every measured run:
+Batching lets queued writes share one disk flush. Both versions ran on one host
+(Apple M3 Max, 3.96 ms fsync p50) with three `parallaxd` processes on localhost,
+15 s per run, 3 runs per cell, medians, 0 errors in every measured run.
+
+![Bar chart, log scale: with 256 clients, batching raises durable writes from 92 to 5,800 per second](docs/benchmark.svg)
 
 | Closed-loop clients | before: writes/s | before: p99 | after: writes/s | after: p99 |
 |---:|---:|---:|---:|---:|
@@ -213,35 +215,13 @@ measured window, 3 runs per cell, medians, 0 errors in every measured run:
 | 64  | 102.0 | 764 ms   | **1,407.7** | **60.3 ms** |
 | 256 | 91.9  | 4,458 ms | **5,800.3** | **59.1 ms** |
 
-Full table, method and caveats (the "before, 256" cell has 2 valid runs):
-[W3](benchmarks/RESULTS.md). The original measurements below were taken on a
-different host before batching, when each write cost its own fsync on every
-node; the plateau they show was that per-write cadence.
-
-**Pre-batching results (original host).** Three local OS processes, 16-byte keys, 128-byte values, 1,000-key space,
-5-second discarded warmup, 30-second measured window, five repetitions per
-cell. Values below are medians for the default durable mode, which fsyncs all
-records in each write-bearing `Ready` batch before sending dependent messages.
-
-![Durable write throughput vs concurrency (log scale): group commit reaches a ~272 writes/sec knee at c=8 (41 ms p99); the dashed UNSAFE-no-fsync line above it shows the cost of durability.](docs/benchmark.png)
-
-| Closed-loop clients | Median writes/s | Median p99 |
-|---:|---:|---:|
-| 1 | 138 | 7.8 ms |
-| 8 | **272** | **41 ms** |
-| 64 | 279 | 352 ms |
-| 256 | 285 | 991 ms |
-
-In that version throughput was effectively flat beyond 8 clients while queueing
-latency grew, so C=8 was the useful knee. A separate
-4 KiB probe on the WAL filesystem measured approximately **0.89 ms fsync
-p50**. Benchmark numbers are host-specific; CI only smoke-tests the real
-three-node path and makes no throughput assertion.
-
-Full methodology, the read and unsafe controls, and raw output are in
-[benchmarks/RESULTS.md](benchmarks/RESULTS.md) and
-[`benchmarks/raw/`](benchmarks/raw/). `--unsafe-no-fsync` exists only to
-measure the durability barrier's cost and can lose acknowledged writes.
+The "before, 256 clients" cell has 2 valid runs. These runs predate the
+replication window described above. Method, caveats, raw output and the earlier
+Linux measurements are in [benchmarks/RESULTS.md](benchmarks/RESULTS.md) and
+[`benchmarks/raw/`](benchmarks/raw/). Redraw the chart with
+`python3 scripts/plot.py`. Numbers are host-specific; CI only smoke-tests the
+three-node path. `--unsafe-no-fsync` exists only to measure the cost of
+durability and can lose acknowledged writes.
 
 ## Design boundaries
 
