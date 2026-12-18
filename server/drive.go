@@ -3,7 +3,9 @@ package server
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/iwang-1/parallax-kv/kv"
@@ -111,6 +113,16 @@ func (s *Server) handleRequest(req *request) {
 			return
 		}
 		s.writeWaiters[clientKey{req.cmd.ClientID, req.cmd.Seq}] = req.resp
+	case reqConf:
+		idx, err := s.node.ProposeConfChange(req.op, req.node)
+		switch {
+		case errors.Is(err, raft.ErrNotLeader):
+			req.resp <- opResult{notLeader: true, leaderID: s.node.Leader()}
+		case err != nil:
+			req.resp <- opResult{err: err}
+		default:
+			s.confWaiters[idx] = req.resp
+		}
 	case reqRead:
 		s.readToken++
 		token := make([]byte, 8)
@@ -204,7 +216,7 @@ func (s *Server) maybeSnapshot() error {
 		return fmt.Errorf("server: state machine snapshot: %w", err)
 	}
 	newSnap := raft.Snapshot{
-		Metadata: raft.SnapshotMetadata{Index: s.applied, Term: term},
+		Metadata: raft.SnapshotMetadata{Index: s.applied, Term: term, Peers: s.node.ConfAt(s.applied)},
 		Data:     data,
 	}
 	if err := s.stor.ApplySnapshot(newSnap); err != nil && err != raft.ErrCompacted {
@@ -229,6 +241,13 @@ func (s *Server) checkLeadership() {
 			w.resp <- opResult{notLeader: true, leaderID: lead}
 			delete(s.readWaiters, k)
 		}
+		// A leader that stepped down because its own removal committed still has that entry to apply.
+		if slices.Contains(s.node.Peers(), s.cfg.ID) {
+			for k, ch := range s.confWaiters {
+				ch <- opResult{notLeader: true, leaderID: lead}
+				delete(s.confWaiters, k)
+			}
+		}
 		s.pendingReads = nil
 	}
 	s.prevLeader = isLeader
@@ -240,6 +259,10 @@ func (s *Server) applyEntry(e raft.Entry) {
 	}
 	s.applied = e.Index
 	s.appliedIndex.Store(s.applied)
+	if ch, ok := s.confWaiters[e.Index]; ok {
+		ch <- opResult{}
+		delete(s.confWaiters, e.Index)
+	}
 	if e.Type == raft.EntryNormal && len(e.Data) > 0 {
 		cmd, err := kv.DecodeCommand(e.Data)
 		if err != nil {

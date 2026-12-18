@@ -30,6 +30,7 @@ func toProto(m raft.Message) *raftpb.Message {
 			Index: m.Snapshot.Metadata.Index,
 			Term:  m.Snapshot.Metadata.Term,
 			Data:  m.Snapshot.Data,
+			Peers: m.Snapshot.Metadata.Peers,
 		}
 	}
 	return pm
@@ -71,7 +72,7 @@ func fromProto(pm *raftpb.Message) raft.Message {
 	}
 	if ps := pm.GetSnapshot(); ps != nil {
 		m.Snapshot = &raft.Snapshot{
-			Metadata: raft.SnapshotMetadata{Index: ps.GetIndex(), Term: ps.GetTerm()},
+			Metadata: raft.SnapshotMetadata{Index: ps.GetIndex(), Term: ps.GetTerm(), Peers: ps.GetPeers()},
 			Data:     ps.GetData(),
 		}
 	}

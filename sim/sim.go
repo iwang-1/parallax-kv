@@ -54,8 +54,11 @@ type Config struct {
 	// Seed is the run's identity: same Config (including Seed), same run,
 	// byte-for-byte.
 	Seed uint64
-	// Nodes is the cluster size (IDs 1..Nodes).
+	// Nodes is the number of node processes (IDs 1..Nodes).
 	Nodes int
+	// InitialVoters is how many of them (IDs 1..InitialVoters) start in the voter set; the rest start as
+	// non-voters that a membership change can add. Zero means all of them.
+	InitialVoters int
 	// ElectionTicks/HeartbeatTicks are passed to each node's raft.Config.
 	ElectionTicks  int
 	HeartbeatTicks int
@@ -117,6 +120,8 @@ type Simulator struct {
 	clients  []*client
 	checker  *invariants
 	firstErr error
+	// confs maps the log index of each applied configuration entry to the voter set it installed.
+	confs map[uint64][]uint64
 
 	// factories are injectable so harness tests can substitute a mock node
 	// and/or storage without the real consensus core.
@@ -172,6 +177,8 @@ func (c *Config) validate() error {
 		return fmt.Errorf("sim: ElectionTicks (%d) must exceed HeartbeatTicks (%d)", c.ElectionTicks, c.HeartbeatTicks)
 	case c.HeartbeatTicks <= 0:
 		return fmt.Errorf("sim: HeartbeatTicks must be positive, got %d", c.HeartbeatTicks)
+	case c.InitialVoters < 0 || c.InitialVoters > c.Nodes:
+		return fmt.Errorf("sim: InitialVoters must be in [0,Nodes], got %d", c.InitialVoters)
 	case c.TickEvery <= 0:
 		return fmt.Errorf("sim: TickEvery must be positive, got %d", c.TickEvery)
 	}

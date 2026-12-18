@@ -5,6 +5,7 @@ import (
 
 	"github.com/iwang-1/parallax-kv/kv"
 	"github.com/iwang-1/parallax-kv/proto/kvpb"
+	"github.com/iwang-1/parallax-kv/raft"
 )
 
 type kvService struct {
@@ -104,6 +105,25 @@ func (k *kvService) Cas(ctx context.Context, req *kvpb.CasRequest) (*kvpb.CasRes
 	}
 	if r.res.Status == kv.StatusCASMismatch {
 		resp.Current = r.res.Value
+	}
+	return resp, nil
+}
+
+func (k *kvService) Reconfigure(ctx context.Context, req *kvpb.ReconfigureRequest) (*kvpb.ReconfigureResponse, error) {
+	op := raft.ConfRemove
+	if req.GetAdd() {
+		op = raft.ConfAdd
+	}
+	r, ok := k.s.submit(ctx, &request{kind: reqConf, op: op, node: req.GetNodeId()})
+	if !ok {
+		return nil, ctx.Err()
+	}
+	if r.notLeader {
+		return &kvpb.ReconfigureResponse{Header: k.redirectHeader(r.leaderID)}, nil
+	}
+	resp := &kvpb.ReconfigureResponse{Header: &kvpb.ResponseHeader{}}
+	if r.err != nil {
+		resp.Error = r.err.Error()
 	}
 	return resp, nil
 }

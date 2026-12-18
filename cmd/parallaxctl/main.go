@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -29,7 +30,7 @@ func run() error {
 
 	args := fs.Args()
 	if len(args) == 0 {
-		return fmt.Errorf("usage: parallaxctl [--cluster ...] <get|put|del|cas> ARGS")
+		return fmt.Errorf("usage: parallaxctl [--cluster ...] <get|put|del|cas|member> ARGS")
 	}
 	addrs := splitAddrs(*cluster)
 	if len(addrs) == 0 {
@@ -85,8 +86,20 @@ func run() error {
 		}
 	case "cas":
 		return runCas(ctx, c, rest)
+	case "member":
+		if len(rest) != 2 || (rest[0] != "add" && rest[0] != "remove") {
+			return fmt.Errorf("usage: member add|remove NODE_ID")
+		}
+		id, err := strconv.ParseUint(rest[1], 10, 64)
+		if err != nil || id == 0 {
+			return fmt.Errorf("member: NODE_ID must be a positive integer")
+		}
+		if err := c.Reconfigure(ctx, rest[0] == "add", id); err != nil {
+			return err
+		}
+		fmt.Println("OK")
 	default:
-		return fmt.Errorf("unknown command %q (want get|put|del|cas)", cmd)
+		return fmt.Errorf("unknown command %q (want get|put|del|cas|member)", cmd)
 	}
 	return nil
 }

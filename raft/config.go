@@ -9,7 +9,9 @@ import (
 type Config struct {
 	// ID is this node's ID.
 	ID uint64
-	// Peers is the fixed cluster membership, including ID itself.
+	// Peers is the initial voter set, including ID. Empty starts a node that joins an existing cluster: it
+	// stays a non-voter until a replicated configuration entry or snapshot names it. Once the log or a
+	// snapshot holds a configuration, that overrides Peers.
 	Peers []uint64
 	// ElectionTicks is the base election timeout in ticks.
 	ElectionTicks int
@@ -55,7 +57,7 @@ func (c *Config) validate() error {
 			found = true
 		}
 	}
-	if !found {
+	if !found && len(c.Peers) > 0 {
 		return errors.New("raft: Config.Peers must include Config.ID")
 	}
 	return nil

@@ -165,3 +165,11 @@ func (m *mockNode) State() raft.StateType {
 func (m *mockNode) Leader() uint64 { return m.leader }
 
 func (m *mockNode) Term() uint64 { return m.term }
+
+func (m *mockNode) ProposeConfChange(raft.ConfOp, uint64) (uint64, error) {
+	return 0, raft.ErrNotLeader
+}
+
+func (m *mockNode) ConfAt(uint64) []uint64 { return append([]uint64(nil), m.peers...) }
+
+func (m *mockNode) Peers() []uint64 { return append([]uint64(nil), m.peers...) }

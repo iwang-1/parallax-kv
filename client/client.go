@@ -228,6 +228,39 @@ func (c *Client) Cas(ctx context.Context, key string, expect, value []byte, expe
 	return CasResult{}, last
 }
 
+// Reconfigure adds (add=true) or removes one voter and returns once the change is committed. The leader
+// refuses a change while an earlier one is uncommitted or before it has committed an entry in its term; that
+// refusal comes back as an error and is safe to retry. If the leader changes mid-call the retry may report
+// that the node is already a voter (or already gone), which means the first attempt took effect.
+func (c *Client) Reconfigure(ctx context.Context, add bool, nodeID uint64) error {
+	var last error
+	for try := 0; try < c.maxTry; try++ {
+		resp, err := c.stubs[c.leader].Reconfigure(ctx, &kvpb.ReconfigureRequest{Add: add, NodeId: nodeID})
+		if err != nil {
+			last = err
+			c.advanceLeader("")
+			if !sleepBackoff(ctx, try) {
+				return ctx.Err()
+			}
+			continue
+		}
+		if resp.GetHeader().GetNotLeader() {
+			if !c.redirect(ctx, resp.GetHeader(), try) {
+				return ctx.Err()
+			}
+			continue
+		}
+		if e := resp.GetError(); e != "" {
+			return fmt.Errorf("client: reconfigure: %s", e)
+		}
+		return nil
+	}
+	if last == nil {
+		last = fmt.Errorf("client: no leader after %d attempts", c.maxTry)
+	}
+	return last
+}
+
 func sleepBackoff(ctx context.Context, try int) bool {
 	d := time.Duration(10*(try+1)) * time.Millisecond
 	if d > 200*time.Millisecond {

@@ -243,7 +243,7 @@ func TestSnapshotAtomicRoundTrip(t *testing.T) {
 	s := mustOpen(t, dir)
 	s.AppendEntries([]raft.Entry{mkEntry(1, 1, "a"), mkEntry(2, 1, "b"), mkEntry(3, 2, "c"), mkEntry(4, 2, "d")})
 	s.Sync()
-	snap := raft.Snapshot{Metadata: raft.SnapshotMetadata{Index: 2, Term: 1}, Data: []byte("statemachine")}
+	snap := raft.Snapshot{Metadata: raft.SnapshotMetadata{Index: 2, Term: 1, Peers: []uint64{1, 2, 4}}, Data: []byte("statemachine")}
 	if err := s.ApplySnapshot(snap); err != nil {
 		t.Fatal(err)
 	}
@@ -258,7 +258,7 @@ func TestSnapshotAtomicRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Metadata != snap.Metadata || string(got.Data) != "statemachine" {
+	if !reflect.DeepEqual(got.Metadata, snap.Metadata) || string(got.Data) != "statemachine" {
 		t.Fatalf("Snapshot = %+v, want %+v", got, snap)
 	}
 	if fi, _ := s2.FirstIndex(); fi != 3 {
@@ -430,7 +430,7 @@ func TestApplySnapshotFailureKeepsMirrorCoherent(t *testing.T) {
 		if err := s.ApplySnapshot(snap); !errors.Is(err, injected) {
 			t.Fatalf("ApplySnapshot err = %v, want injected failure", err)
 		}
-		if got, _ := s.Snapshot(); got.Metadata != (raft.SnapshotMetadata{}) {
+		if got, _ := s.Snapshot(); got.Metadata.Index != 0 || got.Metadata.Term != 0 || len(got.Metadata.Peers) != 0 {
 			t.Fatalf("Snapshot = %+v, want old zero snapshot", got)
 		}
 		if last, _ := s.LastIndex(); last != 4 {
@@ -460,7 +460,7 @@ func TestApplySnapshotFailureKeepsMirrorCoherent(t *testing.T) {
 		if err := s.ApplySnapshot(snap); !errors.Is(err, injected) {
 			t.Fatalf("ApplySnapshot err = %v, want injected failure", err)
 		}
-		if got, _ := s.Snapshot(); got.Metadata != snap.Metadata {
+		if got, _ := s.Snapshot(); !reflect.DeepEqual(got.Metadata, snap.Metadata) {
 			t.Fatalf("Snapshot = %+v, want durable snapshot %+v", got, snap)
 		}
 		requireSnapshotBoundaryOnly(t, s, 2)

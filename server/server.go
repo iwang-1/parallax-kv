@@ -27,6 +27,12 @@ type Config struct {
 	// Peers maps every node ID in the cluster (including ID) to its
 	// peer-RPC listen address.
 	Peers map[uint64]string
+	// Members is the initial voter set; nil means every ID in Peers. Peers is only an address book: a node
+	// can be named there before a membership change makes it a voter. Once the log or a snapshot holds a
+	// configuration, that overrides Members.
+	Members []uint64
+	// Join starts the node with no voters, to be added by a membership change. It overrides Members.
+	Join bool
 	// ClientAddrs maps node IDs to client-facing addresses, used for leader redirect hints.
 	ClientAddrs map[uint64]string
 	// DataDir is the WAL + snapshot directory.
@@ -74,6 +80,7 @@ type opResult struct {
 	res       kv.Result
 	notLeader bool
 	leaderID  uint64
+	err       error // reqConf: why the leader refused the change
 }
 
 type reqKind uint8
@@ -81,12 +88,15 @@ type reqKind uint8
 const (
 	reqPropose reqKind = iota
 	reqRead
+	reqConf
 )
 
 type request struct {
 	kind reqKind
-	cmd  kv.Command // reqPropose
-	key  string     // reqRead
+	cmd  kv.Command  // reqPropose
+	key  string      // reqRead
+	op   raft.ConfOp // reqConf
+	node uint64      // reqConf
 	resp chan opResult
 }
 
@@ -122,6 +132,8 @@ type Server struct {
 	pendingProposals []*request
 	writeWaiters     map[clientKey]chan opResult
 	readWaiters      map[string]readWaiter
+	// confWaiters are reqConf callers keyed by the log index of their configuration entry.
+	confWaiters map[uint64]chan opResult
 
 	clientSrv *stdgrpc.Server
 	clientLis net.Listener
@@ -148,9 +160,14 @@ func New(cfg Config) (*Server, error) {
 		stor.DisableSync()
 	}
 
-	peerIDs := make([]uint64, 0, len(cfg.Peers))
-	for id := range cfg.Peers {
-		peerIDs = append(peerIDs, id)
+	peerIDs := cfg.Members
+	if peerIDs == nil {
+		for id := range cfg.Peers {
+			peerIDs = append(peerIDs, id)
+		}
+	}
+	if cfg.Join {
+		peerIDs = nil
 	}
 
 	rc := raft.Config{
@@ -177,6 +194,7 @@ func New(cfg Config) (*Server, error) {
 		reqCh:        make(chan *request, 256),
 		writeWaiters: make(map[clientKey]chan opResult),
 		readWaiters:  make(map[string]readWaiter),
+		confWaiters:  make(map[uint64]chan opResult),
 	}
 
 	if snap, err := stor.Snapshot(); err == nil && snap.Metadata.Index > 0 {

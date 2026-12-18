@@ -2,6 +2,7 @@ package sim
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/iwang-1/parallax-kv/kv"
 	"github.com/iwang-1/parallax-kv/raft"
@@ -11,9 +12,16 @@ import (
 // draining Ready batches (persist -> send -> apply -> Advance), and delivering messages.
 
 func (s *Simulator) startNode(ns *nodeState) error {
+	initial := append([]uint64(nil), s.peers...)
+	if v := s.cfg.InitialVoters; v > 0 {
+		initial = initial[:v]
+		if ns.id > uint64(v) {
+			initial = nil
+		}
+	}
 	cfg := raft.Config{
 		ID:                  ns.id,
-		Peers:               append([]uint64(nil), s.peers...),
+		Peers:               initial,
 		ElectionTicks:       s.cfg.ElectionTicks,
 		HeartbeatTicks:      s.cfg.HeartbeatTicks,
 		MaxEntriesPerAppend: s.cfg.MaxEntriesPerAppend,
@@ -159,7 +167,7 @@ func (s *Simulator) maybeCompact(ns *nodeState) {
 		return
 	}
 	newSnap := raft.Snapshot{
-		Metadata: raft.SnapshotMetadata{Index: ns.applied, Term: term},
+		Metadata: raft.SnapshotMetadata{Index: ns.applied, Term: term, Peers: ns.node.ConfAt(ns.applied)},
 		Data:     data,
 	}
 	if err := ns.storage.ApplySnapshot(newSnap); err != nil && err != raft.ErrCompacted {
@@ -187,7 +195,57 @@ func (s *Simulator) applyEntry(ns *nodeState, e raft.Entry) {
 		s.completeIfLeader(ns, cmd, res)
 	}
 
+	if e.Type == raft.EntryConfChange {
+		s.checkConfEntry(ns, e)
+	}
+
 	s.servePendingReads(ns)
+}
+
+// checkConfEntry asserts what the single-server rule promises about committed configuration entries: every
+// node applies the same voter set at an index, and consecutive committed configurations differ by one voter.
+func (s *Simulator) checkConfEntry(ns *nodeState, e raft.Entry) {
+	peers, err := raft.DecodeConf(e.Data)
+	if err != nil {
+		s.fail(fmt.Errorf("node %d decode configuration at %d: %w", ns.id, e.Index, err))
+		return
+	}
+	slices.Sort(peers)
+	if prev, ok := s.confs[e.Index]; ok {
+		if !slices.Equal(prev, peers) {
+			s.fail(fmt.Errorf("configuration divergence at index %d: %v vs %v", e.Index, prev, peers))
+		}
+		return
+	}
+	if s.confs == nil {
+		s.confs = make(map[uint64][]uint64)
+	}
+	var lastIdx uint64
+	for i := range s.confs {
+		lastIdx = max(lastIdx, i)
+	}
+	if lastIdx > e.Index {
+		s.confs[e.Index] = peers
+		return
+	}
+	if lastIdx > 0 {
+		before := s.confs[lastIdx]
+		diff := 0
+		for _, p := range peers {
+			if !slices.Contains(before, p) {
+				diff++
+			}
+		}
+		for _, p := range before {
+			if !slices.Contains(peers, p) {
+				diff++
+			}
+		}
+		if diff != 1 {
+			s.fail(fmt.Errorf("configuration at index %d (%v) is not one voter away from %v", e.Index, peers, before))
+		}
+	}
+	s.confs[e.Index] = peers
 }
 
 func (s *Simulator) fail(err error) {

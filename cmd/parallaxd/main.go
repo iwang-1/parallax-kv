@@ -26,6 +26,8 @@ func run() error {
 	fs := flag.NewFlagSet("parallaxd", flag.ExitOnError)
 	id := fs.Uint64("id", 0, "node ID (positive, unique in the cluster)")
 	peers := fs.String("peers", "", "comma-separated id=host:port peer-RPC map, including this node")
+	members := fs.String("members", "", "comma-separated initial voter IDs (default: every ID in --peers)")
+	join := fs.Bool("join", false, "start with no voters and wait to be added with 'parallaxctl member add'")
 	clientPeers := fs.String("client-peers", "", "optional id=host:port client-address map for redirect hints")
 	dataDir := fs.String("data-dir", "", "WAL and snapshot directory")
 	listen := fs.String("listen", "", "client-facing listen address")
@@ -55,6 +57,17 @@ func run() error {
 	if _, ok := peerMap[*id]; !ok {
 		return fmt.Errorf("--peers must include this node's --id %d", *id)
 	}
+	var memberIDs []uint64
+	for _, f := range strings.Split(*members, ",") {
+		if f = strings.TrimSpace(f); f == "" {
+			continue
+		}
+		m, err := strconv.ParseUint(f, 10, 64)
+		if err != nil {
+			return fmt.Errorf("--members: bad id %q", f)
+		}
+		memberIDs = append(memberIDs, m)
+	}
 	var clientMap map[uint64]string
 	if *clientPeers != "" {
 		if clientMap, err = parsePeerMap(*clientPeers); err != nil {
@@ -65,6 +78,8 @@ func run() error {
 	cfg := server.Config{
 		ID:                  *id,
 		Peers:               peerMap,
+		Members:             memberIDs,
+		Join:                *join,
 		ClientAddrs:         clientMap,
 		DataDir:             *dataDir,
 		ListenPeer:          peerMap[*id],

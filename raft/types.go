@@ -82,6 +82,9 @@ const (
 	// EntryNoop is the empty entry a new leader appends at the start of
 	// its term to establish the commit rule for prior-term entries.
 	EntryNoop
+	// EntryConfChange carries the complete new voter set (see EncodeConf). A node adopts it when the
+	// entry is appended to its log, not when it commits.
+	EntryConfChange
 )
 
 // Entry is a single Raft log entry.
@@ -105,6 +108,8 @@ type HardState struct {
 type SnapshotMetadata struct {
 	Index uint64
 	Term  uint64
+	// Peers is the voter set in effect at Index. Empty only in snapshots written before membership changes.
+	Peers []uint64
 }
 
 // Snapshot is a point-in-time serialization of the application state

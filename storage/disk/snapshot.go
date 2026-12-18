@@ -25,17 +25,23 @@ type snapshotTestHooks struct {
 }
 
 // Snapshot file format: a single framed record whose payload is [index uint64][term uint64][dataLen
-// uint32][data ...][flags uint8] wrapped in the same {payloadLen, crc32c} frame as WAL records, so a torn.
+// uint32][data ...][flags uint8][peerCount uint32][peer uint64 ...] wrapped in the same {payloadLen, crc32c} frame as WAL records, so a torn.
 
 func snapPayload(snap raft.Snapshot, truncateSuffix bool) []byte {
 	dataEnd := 8 + 8 + 4 + len(snap.Data)
-	buf := make([]byte, dataEnd+1)
+	buf := make([]byte, dataEnd+1, dataEnd+1+4+8*len(snap.Metadata.Peers))
 	binary.BigEndian.PutUint64(buf[0:8], snap.Metadata.Index)
 	binary.BigEndian.PutUint64(buf[8:16], snap.Metadata.Term)
 	binary.BigEndian.PutUint32(buf[16:20], uint32(len(snap.Data)))
 	copy(buf[20:], snap.Data)
 	if truncateSuffix {
 		buf[dataEnd] = snapshotFlagTruncateSuffix
+	}
+	if len(snap.Metadata.Peers) > 0 {
+		buf = binary.BigEndian.AppendUint32(buf, uint32(len(snap.Metadata.Peers)))
+		for _, id := range snap.Metadata.Peers {
+			buf = binary.BigEndian.AppendUint64(buf, id)
+		}
 	}
 	return buf
 }
@@ -49,7 +55,7 @@ func parseSnapPayload(payload []byte) (storedSnapshot, error) {
 	snap.Metadata.Term = binary.BigEndian.Uint64(payload[8:16])
 	dataLen := binary.BigEndian.Uint32(payload[16:20])
 	dataEnd := uint64(20) + uint64(dataLen)
-	if uint64(len(payload)) != dataEnd && uint64(len(payload)) != dataEnd+1 {
+	if uint64(len(payload)) < dataEnd {
 		return storedSnapshot{}, errTornFrame
 	}
 	if dataLen > 0 {
@@ -57,12 +63,24 @@ func parseSnapPayload(payload []byte) (storedSnapshot, error) {
 		copy(snap.Data, payload[20:int(dataEnd)])
 	}
 	stored := storedSnapshot{snapshot: snap}
-	if uint64(len(payload)) == dataEnd+1 {
+	if uint64(len(payload)) > dataEnd {
 		flags := payload[dataEnd]
 		if flags & ^snapshotFlagTruncateSuffix != 0 {
 			return storedSnapshot{}, errTornFrame
 		}
 		stored.truncateSuffix = flags&snapshotFlagTruncateSuffix != 0
+		if rest := payload[dataEnd+1:]; len(rest) > 0 {
+			if len(rest) < 4 {
+				return storedSnapshot{}, errTornFrame
+			}
+			n := uint64(binary.BigEndian.Uint32(rest[:4]))
+			if uint64(len(rest)) != 4+8*n {
+				return storedSnapshot{}, errTornFrame
+			}
+			for i := uint64(0); i < n; i++ {
+				stored.snapshot.Metadata.Peers = append(stored.snapshot.Metadata.Peers, binary.BigEndian.Uint64(rest[4+8*i:]))
+			}
+		}
 	}
 	return stored, nil
 }

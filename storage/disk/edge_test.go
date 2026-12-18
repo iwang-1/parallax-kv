@@ -2,6 +2,7 @@ package disk
 
 import (
 	"errors"
+	"reflect"
 	"testing"
 
 	"github.com/iwang-1/parallax-kv/raft"
@@ -158,7 +159,7 @@ func TestSnapshotPayloadTruncationIntentAndLegacyCompatibility(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if stored.snapshot.Metadata != snap.Metadata || string(stored.snapshot.Data) != "state" || !stored.truncateSuffix {
+	if !reflect.DeepEqual(stored.snapshot.Metadata, snap.Metadata) || string(stored.snapshot.Data) != "state" || !stored.truncateSuffix {
 		t.Fatalf("stored snapshot = %+v, truncate=%v", stored.snapshot, stored.truncateSuffix)
 	}
 
@@ -166,7 +167,7 @@ func TestSnapshotPayloadTruncationIntentAndLegacyCompatibility(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if legacy.snapshot.Metadata != snap.Metadata || string(legacy.snapshot.Data) != "state" {
+	if !reflect.DeepEqual(legacy.snapshot.Metadata, snap.Metadata) || string(legacy.snapshot.Data) != "state" {
 		t.Fatalf("legacy snapshot = %+v, want %+v", legacy.snapshot, snap)
 	}
 	if legacy.truncateSuffix {
@@ -177,5 +178,25 @@ func TestSnapshotPayloadTruncationIntentAndLegacyCompatibility(t *testing.T) {
 func TestParseSegmentSeqBad(t *testing.T) {
 	if _, err := parseSegmentSeq("not-a-segment"); err == nil {
 		t.Fatal("expected error for bad segment name")
+	}
+}
+
+func TestSnapshotPayloadCarriesVoterSet(t *testing.T) {
+	snap := raft.Snapshot{
+		Metadata: raft.SnapshotMetadata{Index: 5, Term: 3, Peers: []uint64{1, 2, 4}},
+		Data:     []byte("state"),
+	}
+	for _, truncate := range []bool{false, true} {
+		stored, err := parseSnapPayload(snapPayload(snap, truncate))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(stored.snapshot.Metadata, snap.Metadata) || stored.truncateSuffix != truncate {
+			t.Fatalf("truncate=%v: got %+v", truncate, stored)
+		}
+	}
+	payload := snapPayload(snap, false)
+	if _, err := parseSnapPayload(payload[:len(payload)-3]); err != errTornFrame {
+		t.Fatalf("short voter list: err = %v, want errTornFrame", err)
 	}
 }

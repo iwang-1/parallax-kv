@@ -23,10 +23,11 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	KVService_Get_FullMethodName    = "/parallax.kv.KVService/Get"
-	KVService_Put_FullMethodName    = "/parallax.kv.KVService/Put"
-	KVService_Delete_FullMethodName = "/parallax.kv.KVService/Delete"
-	KVService_Cas_FullMethodName    = "/parallax.kv.KVService/Cas"
+	KVService_Get_FullMethodName         = "/parallax.kv.KVService/Get"
+	KVService_Put_FullMethodName         = "/parallax.kv.KVService/Put"
+	KVService_Delete_FullMethodName      = "/parallax.kv.KVService/Delete"
+	KVService_Cas_FullMethodName         = "/parallax.kv.KVService/Cas"
+	KVService_Reconfigure_FullMethodName = "/parallax.kv.KVService/Reconfigure"
 )
 
 // KVServiceClient is the client API for KVService service.
@@ -40,6 +41,8 @@ type KVServiceClient interface {
 	Put(ctx context.Context, in *PutRequest, opts ...grpc.CallOption) (*PutResponse, error)
 	Delete(ctx context.Context, in *DeleteRequest, opts ...grpc.CallOption) (*DeleteResponse, error)
 	Cas(ctx context.Context, in *CasRequest, opts ...grpc.CallOption) (*CasResponse, error)
+	// Reconfigure adds or removes one voter. It returns once the change is committed.
+	Reconfigure(ctx context.Context, in *ReconfigureRequest, opts ...grpc.CallOption) (*ReconfigureResponse, error)
 }
 
 type kVServiceClient struct {
@@ -90,6 +93,16 @@ func (c *kVServiceClient) Cas(ctx context.Context, in *CasRequest, opts ...grpc.
 	return out, nil
 }
 
+func (c *kVServiceClient) Reconfigure(ctx context.Context, in *ReconfigureRequest, opts ...grpc.CallOption) (*ReconfigureResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReconfigureResponse)
+	err := c.cc.Invoke(ctx, KVService_Reconfigure_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // KVServiceServer is the server API for KVService service.
 // All implementations must embed UnimplementedKVServiceServer
 // for forward compatibility.
@@ -101,6 +114,8 @@ type KVServiceServer interface {
 	Put(context.Context, *PutRequest) (*PutResponse, error)
 	Delete(context.Context, *DeleteRequest) (*DeleteResponse, error)
 	Cas(context.Context, *CasRequest) (*CasResponse, error)
+	// Reconfigure adds or removes one voter. It returns once the change is committed.
+	Reconfigure(context.Context, *ReconfigureRequest) (*ReconfigureResponse, error)
 	mustEmbedUnimplementedKVServiceServer()
 }
 
@@ -122,6 +137,9 @@ func (UnimplementedKVServiceServer) Delete(context.Context, *DeleteRequest) (*De
 }
 func (UnimplementedKVServiceServer) Cas(context.Context, *CasRequest) (*CasResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Cas not implemented")
+}
+func (UnimplementedKVServiceServer) Reconfigure(context.Context, *ReconfigureRequest) (*ReconfigureResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Reconfigure not implemented")
 }
 func (UnimplementedKVServiceServer) mustEmbedUnimplementedKVServiceServer() {}
 func (UnimplementedKVServiceServer) testEmbeddedByValue()                   {}
@@ -216,6 +234,24 @@ func _KVService_Cas_Handler(srv interface{}, ctx context.Context, dec func(inter
 	return interceptor(ctx, in, info, handler)
 }
 
+func _KVService_Reconfigure_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReconfigureRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(KVServiceServer).Reconfigure(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: KVService_Reconfigure_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(KVServiceServer).Reconfigure(ctx, req.(*ReconfigureRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // KVService_ServiceDesc is the grpc.ServiceDesc for KVService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -238,6 +274,10 @@ var KVService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Cas",
 			Handler:    _KVService_Cas_Handler,
+		},
+		{
+			MethodName: "Reconfigure",
+			Handler:    _KVService_Reconfigure_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

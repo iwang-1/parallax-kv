@@ -74,7 +74,7 @@ func startCluster(t *testing.T, bin string) []*node {
 	return nodes
 }
 
-func startNode(t *testing.T, bin string, n *node, peerMap, clientMap string) {
+func startNode(t *testing.T, bin string, n *node, peerMap, clientMap string, extra ...string) {
 	t.Helper()
 	n.logPath = n.dataDir + ".log"
 	logf, err := os.Create(n.logPath)
@@ -92,6 +92,7 @@ func startNode(t *testing.T, bin string, n *node, peerMap, clientMap string) {
 		"--heartbeat-ticks", "3",
 		"--election-ticks", "15",
 	)
+	n.cmd.Args = append(n.cmd.Args, extra...)
 	n.cmd.Stdout = logf
 	n.cmd.Stderr = logf
 	if err := n.cmd.Start(); err != nil {

@@ -80,6 +80,18 @@ message CasResponse {
   uint64 version = 4;
 }
 
+message ReconfigureRequest {
+  // add selects adding node_id as a voter; otherwise node_id is removed.
+  bool add = 1;
+  uint64 node_id = 2;
+}
+
+message ReconfigureResponse {
+  ResponseHeader header = 1;
+  // error is empty when the change was committed; otherwise why the leader refused it.
+  string error = 2;
+}
+
 // KVService is the client-facing API served by every node; followers
 // answer with not_leader + a leader hint.
 service KVService {
@@ -87,4 +99,6 @@ service KVService {
   rpc Put(PutRequest) returns (PutResponse);
   rpc Delete(DeleteRequest) returns (DeleteResponse);
   rpc Cas(CasRequest) returns (CasResponse);
+  // Reconfigure adds or removes one voter. It returns once the change is committed.
+  rpc Reconfigure(ReconfigureRequest) returns (ReconfigureResponse);
 }

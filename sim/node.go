@@ -18,6 +18,11 @@ type raftNode interface {
 	Leader() uint64
 	// Term reports the node's current raft term.
 	Term() uint64
+	ProposeConfChange(op raft.ConfOp, id uint64) (uint64, error)
+	// Peers reports the voter set of the latest configuration in the log.
+	Peers() []uint64
+	// ConfAt reports the voter set in effect at a log index.
+	ConfAt(i uint64) []uint64
 }
 
 type nodeFactory func(cfg raft.Config, storage raft.LogStorage) (raftNode, error)

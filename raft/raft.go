@@ -17,9 +17,10 @@ type raft struct {
 	state StateType
 	lead  uint64
 
-	// peers is the sorted membership, used for all quorum iteration so the
-	// core never depends on map order.
+	// peers is the sorted voter set of the latest configuration in the log, used for all quorum iteration
+	// so the core never depends on map order. confs is the history it comes from.
 	peers []uint64
+	confs []confPoint
 	// prs is the leader's per-follower replication progress.
 	prs map[uint64]*progress
 	// votes records ballots received in the current (pre)election.
@@ -61,14 +62,10 @@ func newRaft(cfg Config, storage LogStorage) (*raft, error) {
 	if err != nil {
 		return nil, err
 	}
-	peers := append([]uint64(nil), cfg.Peers...)
-	sort.Slice(peers, func(i, j int) bool { return peers[i] < peers[j] })
-
 	r := &raft{
 		cfg:              cfg,
 		id:               cfg.ID,
 		raftLog:          rlog,
-		peers:            peers,
 		prs:              make(map[uint64]*progress),
 		votes:            make(map[uint64]bool),
 		readOnly:         newReadOnly(),
@@ -76,6 +73,9 @@ func newRaft(cfg Config, storage LogStorage) (*raft, error) {
 		heartbeatTimeout: cfg.HeartbeatTicks,
 	}
 
+	if err := r.loadConf(cfg.Peers); err != nil {
+		return nil, err
+	}
 	r.Term = hs.Term
 	r.Vote = hs.Vote
 	if hs.Commit > r.raftLog.committed {
@@ -138,8 +138,7 @@ func (r *raft) pastElectionTimeout() bool {
 }
 
 func (r *raft) promotable() bool {
-	_, ok := r.prs[r.id]
-	return ok
+	return r.isVoter(r.id)
 }
 
 func (r *raft) appendEntry(es ...Entry) {

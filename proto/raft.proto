@@ -28,6 +28,7 @@ enum MessageType {
 enum EntryType {
   ENTRY_TYPE_NORMAL = 0;
   ENTRY_TYPE_NOOP = 1;
+  ENTRY_TYPE_CONF_CHANGE = 2;
 }
 
 // Entry mirrors raft.Entry.
@@ -43,6 +44,8 @@ message Snapshot {
   uint64 index = 1;
   uint64 term = 2;
   bytes data = 3;
+  // peers is the voter set in effect at index.
+  repeated uint64 peers = 4;
 }
 
 // Message mirrors raft.Message. Field meanings depend on type; see the

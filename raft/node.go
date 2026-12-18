@@ -120,3 +120,15 @@ func (n *Node) Leader() uint64 { return n.r.lead }
 
 // Term returns the node's current term (for tests and invariant checkers).
 func (n *Node) Term() uint64 { return n.r.Term }
+
+// ProposeConfChange appends a configuration entry that adds or removes one voter. It returns the entry's
+// index, and fails unless this node is a leader with no uncommitted configuration change.
+func (n *Node) ProposeConfChange(op ConfOp, id uint64) (uint64, error) {
+	return n.r.proposeConfChange(op, id)
+}
+
+// Peers returns the voter set in the latest configuration in the log.
+func (n *Node) Peers() []uint64 { return append([]uint64(nil), n.r.peers...) }
+
+// ConfAt returns the voter set in effect at log index i; drivers store it in the snapshots they take.
+func (n *Node) ConfAt(i uint64) []uint64 { return append([]uint64(nil), n.r.confAt(i)...) }

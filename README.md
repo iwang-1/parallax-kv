@@ -22,7 +22,7 @@ and recovery. Only the majority can advance.
 
 ![Replay of a partition showing the two terms, node roles and commit indexes](docs/replay.png)
 
-The exporter runs all seven scenarios locally, checks safety invariants and
+The exporter runs every scenario locally, checks safety invariants and
 asks Porcupine to verify each history before writing the page. It needs no
 server or JavaScript dependencies. Use `-json` for the same 10 ms samples,
 fault markers and full trace hashes in machine-readable form.
@@ -49,6 +49,15 @@ fault markers and full trace hashes in machine-readable form.
   ~6.7 ms**, with no measurable throughput cost; a follower that falls behind a
   compacted log catches up through `InstallSnapshot` (tested end to end). See
   [W4](benchmarks/RESULTS.md).
+- **Online membership change:** add or remove one voter at a time on a live
+  cluster (`parallaxctl member add|remove ID`, `parallaxd --join`). The voter
+  set lives in the log and in snapshots, so it survives crashes and
+  `InstallSnapshot`. A new `membership-churn` scenario changes the voter set
+  while crashing, partitioning and dropping messages; the simulator asserts
+  that committed configurations agree and differ by one voter. Tests:
+  `raft/conf_test.go`, `sim/membership_test.go`, `server/membership_test.go`,
+  `e2e/membership_test.go`. A membership change is not yet in the 200-seed
+  soak result below, which predates it.
 - **Crash path:** CRC32C-framed WAL records, torn-tail truncation, atomic
   snapshot files, and persist-before-send ordering.
 - **Honest bug accounting:** the soak found zero consensus bugs. A harness
@@ -225,8 +234,10 @@ durability and can lose acknowledged writes.
 
 ## Design boundaries
 
-- This is one static Raft group. There is no sharding or online membership
-  change.
+- This is one Raft group; there is no sharding. Membership changes are
+  single-server only, there is no learner stage (a new voter counts toward
+  quorum before it has caught up), and `--peers` is a static address book that
+  must already list a node before it can join.
 - The leader tracks up to four unacknowledged data batches per follower by
   default. It persists entries before sending them. Window size limits batch
   count, not bytes. Large values can still exceed gRPC message limits.

@@ -58,7 +58,7 @@ func TestTruncateSuffixRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != want {
+	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("round trip = %+v, want %+v", got, want)
 	}
 	if _, err := decodeTruncateSuffix(payload[2:]); err != errTornFrame {

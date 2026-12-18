@@ -65,7 +65,11 @@ func (r *raft) handleAppend(m Message) {
 		r.send(Message{To: m.From, Type: MsgAppendResp, LogIndex: r.raftLog.committed})
 		return
 	}
+	conflict := r.raftLog.findConflict(m.Entries)
 	if mlastIndex, ok := r.raftLog.maybeAppend(m.LogIndex, m.LogTerm, m.Commit, m.Entries); ok {
+		if conflict != 0 {
+			r.replaceConfFrom(conflict, m.Entries)
+		}
 		r.send(Message{To: m.From, Type: MsgAppendResp, LogIndex: mlastIndex})
 		return
 	}
@@ -122,6 +126,10 @@ func (r *raft) restore(snap Snapshot) bool {
 		return false
 	}
 	r.raftLog.restore(snap)
+	if len(snap.Metadata.Peers) > 0 {
+		r.confs = []confPoint{{index: snap.Metadata.Index, peers: sortedCopy(snap.Metadata.Peers)}}
+		r.adoptConf()
+	}
 	return true
 }
 
@@ -141,6 +149,7 @@ func (r *raft) handleAppendResp(m Message) {
 	}
 	if r.maybeCommit() {
 		r.bcastAppend()
+		r.stepDownIfRemoved()
 	} else if pr.nextSend() <= r.raftLog.lastIndex() {
 		// A slow follower catching up behind the commit index must not
 		// have to wait for the next proposal or heartbeat.

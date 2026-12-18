@@ -142,7 +142,7 @@ func (s *Storage) applyRecord(payload []byte) error {
 			return err
 		}
 		s.truncateSuffix(meta.Index)
-		if s.snapshotTruncationPending && meta == s.snapshot.Metadata {
+		if s.snapshotTruncationPending && meta.Index == s.snapshot.Metadata.Index && meta.Term == s.snapshot.Metadata.Term {
 			s.snapshotTruncationPending = false
 		}
 		return nil

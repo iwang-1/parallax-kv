@@ -29,6 +29,7 @@ var ScenarioNames = []string{
 	"dup+delay",
 	"mixed-chaos",
 	"snapshot-under-partition",
+	"membership-churn",
 }
 
 var scenarios = map[string]Scenario{
@@ -82,6 +83,18 @@ var scenarios = map[string]Scenario{
 			c.SnapshotEntries = 16
 		},
 		arm: armSnapshotUnderPartition,
+	},
+	"membership-churn": {
+		Name: "membership-churn",
+		config: func(c *Config) {
+			c.Nodes = 5
+			c.InitialVoters = 3
+			c.SnapshotEntries = 16
+			c.Net.DropRate = 0.05
+			c.Net.DupRate = 0.05
+			c.Net.DelayMax = 15 * Millisecond
+		},
+		arm: armMembershipChurn,
 	},
 }
 
@@ -337,4 +350,92 @@ func armSnapshotUnderPartition(s *Simulator) {
 		})
 	}
 	s.scheduleFault(s.drawDur(300*Millisecond, 700*Millisecond), cycle)
+}
+
+// armMembershipChurn changes the voter set every few hundred milliseconds (3 to 5 voters, removing the
+// leader about as often as anyone) while crashing random nodes, partitioning random nodes and dropping
+// messages. Snapshots every 16 entries force new voters to join through InstallSnapshot.
+func armMembershipChurn(s *Simulator) {
+	var churn, crash, isolate func()
+
+	churn = func() {
+		s.scheduleFault(s.drawDur(300*Millisecond, 800*Millisecond), churn)
+		lead := s.liveLeader()
+		if lead == 0 {
+			return
+		}
+		voters := make(map[uint64]bool)
+		for _, p := range s.nodes[lead].node.Peers() {
+			voters[p] = true
+		}
+		op := raft.ConfAdd
+		var cands []uint64
+		for _, p := range s.peers {
+			if !voters[p] {
+				cands = append(cands, p)
+			}
+		}
+		if len(cands) == 0 || (len(voters) > 3 && s.rng.Intn(2) == 0) {
+			op = raft.ConfRemove
+			cands = cands[:0]
+			for _, p := range s.peers {
+				if voters[p] {
+					cands = append(cands, p)
+				}
+			}
+		}
+		id := cands[s.rng.Intn(len(cands))]
+		if _, err := s.nodes[lead].node.ProposeConfChange(op, id); err != nil {
+			return
+		}
+		s.recordControl("confchange", lead, fmt.Sprintf("op=%d id=%d", op, id))
+		// Cut the proposer off before the entry can commit, so the next leader may overwrite it.
+		if s.rng.Intn(3) == 0 {
+			rest := make([]uint64, 0, len(s.peers)-1)
+			for _, p := range s.peers {
+				if p != lead {
+					rest = append(rest, p)
+				}
+			}
+			s.Partition([]uint64{lead}, rest)
+			s.scheduleFault(s.drawDur(500*Millisecond, 900*Millisecond), s.Heal)
+		}
+		// Try to stack a second change on the first; the core must refuse until the first commits.
+		if s.rng.Intn(3) == 0 {
+			for _, p := range cands {
+				if p != id {
+					_, _ = s.nodes[lead].node.ProposeConfChange(op, p)
+					break
+				}
+			}
+		}
+	}
+
+	crash = func() {
+		target := s.peers[s.rng.Intn(len(s.peers))]
+		s.Crash(target)
+		s.scheduleFault(s.drawDur(200*Millisecond, 600*Millisecond), func() {
+			s.Restart(target)
+			s.scheduleFault(s.drawDur(400*Millisecond, 900*Millisecond), crash)
+		})
+	}
+
+	isolate = func() {
+		victim := s.peers[s.rng.Intn(len(s.peers))]
+		rest := make([]uint64, 0, len(s.peers)-1)
+		for _, id := range s.peers {
+			if id != victim {
+				rest = append(rest, id)
+			}
+		}
+		s.Partition([]uint64{victim}, rest)
+		s.scheduleFault(s.drawDur(300*Millisecond, 800*Millisecond), func() {
+			s.Heal()
+			s.scheduleFault(s.drawDur(400*Millisecond, 900*Millisecond), isolate)
+		})
+	}
+
+	s.scheduleFault(s.drawDur(500*Millisecond, 900*Millisecond), churn)
+	s.scheduleFault(s.drawDur(700*Millisecond, 1200*Millisecond), crash)
+	s.scheduleFault(s.drawDur(900*Millisecond, 1500*Millisecond), isolate)
 }
