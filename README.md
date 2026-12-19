@@ -34,9 +34,11 @@ fault markers and full trace hashes in machine-readable form.
   Across 70 fault simulations the new leader delivered 63% fewer entry copies
   and completed 9.7% fewer client operations than the prior implementation.
   [Methods, tradeoffs and raw data](benchmarks/PIPELINE.md)
-- **Consistency:** 200 seeds × 7 fault scenarios, **2,542,540 completed client
-  operations**, all 1,400 histories accepted and zero invariant failures.
-  [New run](benchmarks/PIPELINE.md#correctness) · [Earlier soak](CONSISTENCY_REPORT.md)
+- **Consistency:** 200 seeds × 8 fault scenarios (including membership churn),
+  **2,650,504 completed client operations**, all 1,600 histories accepted
+  (Porcupine `Ok`, 0 `Unknown`, 0 `Illegal`) and zero invariant failures.
+  [CI soak run](https://github.com/iwang-1/parallax-kv/actions/runs/50390015698) ·
+  [Earlier 7-scenario soak](CONSISTENCY_REPORT.md)
 - **Batched durable writes:** the drive loop proposes queued writes together, so
   they share fsyncs and replication. On one host, 64 clients went from **102 to
   1,408 writes/s (13.8x)** with p99 from 764 ms to **60 ms**; 256 clients reach
@@ -56,8 +58,7 @@ fault markers and full trace hashes in machine-readable form.
   while crashing, partitioning and dropping messages; the simulator asserts
   that committed configurations agree and differ by one voter. Tests:
   `raft/conf_test.go`, `sim/membership_test.go`, `server/membership_test.go`,
-  `e2e/membership_test.go`. A membership change is not yet in the 200-seed
-  soak result below, which predates it.
+  `e2e/membership_test.go`.
 - **Crash path:** CRC32C-framed WAL records, torn-tail truncation, atomic
   snapshot files, and persist-before-send ordering.
 - **Honest bug accounting:** the soak found zero consensus bugs. A harness
