@@ -162,6 +162,28 @@ CLUSTER="localhost:8101,localhost:8102,localhost:8103"
 ./bin/parallaxctl --cluster "$CLUSTER" del account:42
 ```
 
+`cas --create KEY VALUE` writes only if the key is absent. `--timeout` (default
+5s) bounds each command and goes before the subcommand, like `--cluster`. Go
+programs can use the same leader-following client from [`client/`](client/):
+`Dial`, then `Get`, `Put`, `Delete`, `Cas` and `Reconfigure`.
+
+To grow a cluster, list the new node in every node's `--peers` from the start,
+start the initial nodes with `--members 1,2,3`, start the new one with `--join`,
+then run `parallaxctl member add 4`.
+
+Other `parallaxd` flags (defaults in parentheses):
+
+| Flag | Meaning |
+|---|---|
+| `--members` | Initial voter IDs (every ID in `--peers`) |
+| `--tick-ms` | Length of one Raft tick (20) |
+| `--heartbeat-ticks` | Leader heartbeat interval (5) |
+| `--election-ticks` | Base election timeout (50) |
+| `--append-entries` | Max entries per AppendEntries, 0 = unlimited (128) |
+| `--append-window` | Outstanding data batches per follower, 1 = stop and wait (4) |
+| `--snapshot-entries` | Snapshot and compact every N applied entries, 0 disables (10000) |
+| `--wal-segment-bytes` | WAL segment size, 0 = 16 MiB (0) |
+
 ## Correctness evidence
 
 For a focused check of the simulator itself, run the verdict and leader-completeness regressions:
@@ -175,7 +197,7 @@ The [verdict test](sim/linearizability_verdict_test.go) checks how a timeout or 
 The deterministic simulator runs a three-node cluster with concurrent
 Get/Put/Delete/CAS workloads while injecting leader partitions, minority
 partitions, crash/restart loops, 30% message loss, duplication and delay,
-mixed faults, and snapshot catch-up after a partition.
+mixed faults, snapshot catch-up after a partition, and membership churn.
 
 After every simulated step it checks election safety. It also checks log
 matching, leader completeness, and applied-prefix agreement whenever any
@@ -205,8 +227,8 @@ go test ./sim -run 'TestScenarioSoak$' -timeout 10m \
   -soak-lo=0 -soak-hi=25 -count=1 -v
 ```
 
-The full 200-seed result, exact batch counts, checker semantics, and
-non-vacuity statement are in
+The earlier 7-scenario 200-seed result, exact batch counts, checker semantics,
+and non-vacuity statement are in
 [CONSISTENCY_REPORT.md](CONSISTENCY_REPORT.md). This is strong empirical
 evidence under a defined fault model, not a formal proof.
 
@@ -232,6 +254,18 @@ Linux measurements are in [benchmarks/RESULTS.md](benchmarks/RESULTS.md) and
 `python3 scripts/plot.py`. Numbers are host-specific; CI only smoke-tests the
 three-node path. `--unsafe-no-fsync` exists only to measure the cost of
 durability and can lose acknowledged writes.
+
+To load a running cluster yourself:
+
+```sh
+go run ./cmd/parallax-bench --cluster "$CLUSTER" --workload write --clients 64
+```
+
+`--workload` is `write` or `read`; `--duration` (30s), `--warmup` (5s),
+`--keyspace` (1000) and `--smoke` (short run, no numbers) are also available.
+The other measurement tools are `go run scripts/fsync_probe.go` (fsync latency),
+`go run ./scripts/recoverytime -dir <node data dir>` (restart recovery time) and
+`go run ./scripts/replication` (simulated replication traffic per scenario).
 
 ## Design boundaries
 
@@ -267,13 +301,16 @@ simulation, and snapshots are documented in
 | Path | Responsibility |
 |---|---|
 | `raft/` | Pure deterministic Raft state machine |
+| `client/` | Leader-following Go client |
+| `proto/` | gRPC service and message definitions |
 | `server/` | Real-time drive loop and client gRPC service |
 | `transport/grpc/` | Peer message transport |
 | `storage/disk/` | Segmented WAL, recovery, and snapshot files |
 | `kv/` | Replicated KV state machine and session deduplication |
 | `sim/` | Virtual clock, network, faults, invariants, and Porcupine adapter |
 | `cmd/` | Server, CLI client, benchmark and offline replay exporter |
-| `e2e/` | Real-process leader-failover test |
+| `e2e/` | Real-process leader-failover and membership tests |
 | `benchmarks/` | Methodology and committed raw measurements |
+| `scripts/` | Measurement tools and the chart script |
 
 License: [MIT](LICENSE)
